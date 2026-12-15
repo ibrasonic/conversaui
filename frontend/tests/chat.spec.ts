@@ -53,6 +53,40 @@ test("keeps focus and announces a completed response", async ({ page }) => {
   );
 });
 
+test("does not steal focus from the message list when a response completes", async ({
+  page,
+}) => {
+  let releaseRequest: () => void = () => undefined;
+  let markRequestStarted: () => void = () => undefined;
+  const requestGate = new Promise<void>((resolve) => {
+    releaseRequest = resolve;
+  });
+  const requestStarted = new Promise<void>((resolve) => {
+    markRequestStarted = resolve;
+  });
+  await page.route("**/api/chat", async (route) => {
+    markRequestStarted();
+    await requestGate;
+    await route.continue();
+  });
+  await page.goto("/");
+
+  const composer = page.getByRole("textbox", { name: "Message" });
+  await composer.fill("Keep my focus");
+  await page.getByRole("button", { name: "Send message" }).click();
+  await requestStarted;
+
+  await page.keyboard.press("Alt+2");
+  const userMessage = page.locator('[data-message-index="0"]');
+  await expect(userMessage).toBeFocused();
+
+  releaseRequest();
+  await expect(
+    page.getByText("You said: Keep my focus", { exact: true }),
+  ).toBeVisible();
+  await expect(userMessage).toBeFocused();
+});
+
 test("copies each text message without replacing the message announcement", async ({
   context,
   page,
@@ -230,6 +264,12 @@ test("sends and displays a voice note with a keyboard shortcut", async ({
     "aria-label",
     "Assistant voice reply from My assistant",
   );
+  await expect(
+    page.getByText("Recorded voice note", { exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByText("Echoed a 5 byte voice note", { exact: true }),
+  ).toHaveCount(0);
   await expect(page.getByRole("textbox", { name: "Message" })).toBeFocused();
   await expect(page.getByRole("button", { name: "Copy message" })).toHaveCount(
     0,
@@ -242,6 +282,9 @@ test("sends and displays a voice note with a keyboard shortcut", async ({
   );
   expect(
     playedSounds.filter((url) => url.includes("recording_stop")),
+  ).toHaveLength(1);
+  expect(
+    playedSounds.filter((url) => url.includes("/api/audio-output/")),
   ).toHaveLength(1);
   expect(playedSounds.some((url) => url.includes("sound-sent"))).toBe(false);
 
@@ -257,7 +300,7 @@ test("sends and displays a voice note with a keyboard shortcut", async ({
     soundsAfterKeyboardPlayback.filter((url) =>
       url.includes("/api/audio-output/"),
     ),
-  ).toHaveLength(2);
+  ).toHaveLength(3);
 });
 
 test("navigates backend history, messages, and editor with shortcuts", async ({

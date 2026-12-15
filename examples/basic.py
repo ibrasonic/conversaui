@@ -11,6 +11,7 @@ def handle_voice_note(upload, history):
         upload.content,
         content_type=upload.content_type,
         transcript=f"Echoed a {len(upload.content)} byte voice note",
+        input_transcript="Recorded voice note",
         label="Assistant voice reply",
     )
 
@@ -52,7 +53,9 @@ ui.Chat(
     reply,
     title="My assistant",
     theme="ocean",
-    voice=ui.VoiceInput(handler=handle_voice_note),
+    voice=ui.VoiceInput(
+        handler=handle_voice_note,
+    ),
     attachments=ui.AttachmentInput(handler=handle_attachments),
     conversation_history=ui.ConversationHistory(load_conversations),
     shortcuts=ui.Shortcuts(

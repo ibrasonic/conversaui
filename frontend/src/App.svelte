@@ -222,6 +222,7 @@
     generating = true;
     status = initialStatus;
     controller = new AbortController();
+    const focusAtRequestStart = document.activeElement;
     let runError = "";
     const audioAnnouncements: string[] = [];
 
@@ -268,7 +269,12 @@
     } finally {
       generating = false;
       controller = undefined;
-      await focusComposer();
+      if (
+        document.activeElement === focusAtRequestStart ||
+        document.activeElement === document.body
+      ) {
+        await focusComposer();
+      }
       if (shouldScroll) await scrollToLatest();
     }
   }
@@ -278,8 +284,19 @@
       streamingText += event.data.text ?? "";
       if (isNearBottom()) void scrollToLatest();
     } else if (event.type === "audio_message" && event.data.url) {
+      const inputTranscript = event.data.inputTranscript?.trim();
+      if (inputTranscript) {
+        for (let index = messages.length - 1; index >= 0; index -= 1) {
+          const message = messages[index];
+          if (message?.role === "user" && message.kind === "voice") {
+            messages[index] = { ...message, content: inputTranscript };
+            break;
+          }
+        }
+      }
+      const messageId = crypto.randomUUID();
       messages.push({
-        id: crypto.randomUUID(),
+        id: messageId,
         role: "assistant",
         content:
           event.data.transcript ?? event.data.label ?? config.labels.voiceNote,
@@ -289,12 +306,34 @@
         delivery: "sent",
       });
       activeMessageIndex = messages.length - 1;
+      if (config.voice.autoplayResponses) {
+        void playVoiceResponse(messageId);
+      }
       if (isNearBottom()) void scrollToLatest();
       return (
         event.data.transcript ?? event.data.label ?? config.labels.voiceNote
       );
     }
     return undefined;
+  }
+
+  async function playVoiceResponse(messageId: string): Promise<void> {
+    await tick();
+    const audio = transcript?.querySelector<HTMLAudioElement>(
+      `[data-voice-message-id="${messageId}"]`,
+    );
+    if (!audio) return;
+
+    try {
+      await audio.play();
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "NotAllowedError") {
+        status = "Voice reply ready. Press Play to listen.";
+        return;
+      }
+      errorMessage = readableError(error);
+      status = `Unable to play voice reply: ${errorMessage}`;
+    }
   }
 
   function stop(): void {
@@ -485,6 +524,9 @@
   }
 
   function messageAccessibleContent(message: ChatMessage): string {
+    if (message.kind === "voice" && !config.voice.showTranscripts) {
+      return config.labels.voiceNote;
+    }
     return messageHistoryContent(message).replace(/\n+/g, " ");
   }
 
@@ -891,6 +933,7 @@
                 <audio
                   controls
                   preload="metadata"
+                  data-voice-message-id={message.id}
                   src={message.audioUrl}
                   aria-label={`${message.audioLabel ?? message.content} from ${
                     message.role === "user"
@@ -922,6 +965,9 @@
                   </span>
                 {/if}
               </div>
+              {#if config.voice.showTranscripts && message.content && message.content !== config.labels.voiceNote}
+                <p class="voice-transcript-text">{message.content}</p>
+              {/if}
             {:else if message.content}
               <p>{message.content}</p>
             {/if}

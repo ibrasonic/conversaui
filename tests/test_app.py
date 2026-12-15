@@ -177,6 +177,7 @@ def test_chat_handler_can_return_generated_voice_note() -> None:
             b"generated speech",
             content_type="audio/mpeg",
             transcript="Spoken response",
+            input_transcript="Speak",
             label="Assistant voice note",
         )
 
@@ -188,6 +189,7 @@ def test_chat_handler_can_return_generated_voice_note() -> None:
     assert "event: audio_message" in response.text
     assert '"contentType": "audio/mpeg"' in response.text
     assert '"transcript": "Spoken response"' in response.text
+    assert '"inputTranscript": "Speak"' in response.text
     event_payload = next(
         line.removeprefix("data: ")
         for line in response.text.splitlines()
@@ -365,7 +367,11 @@ def test_recording_sounds_and_volume_are_in_config(tmp_path) -> None:
 
 
 def test_external_voice_endpoint_is_sent_to_browser() -> None:
-    voice = VoiceInput(endpoint="https://api.example.com/voice-note")
+    voice = VoiceInput(
+        endpoint="https://api.example.com/voice-note",
+        autoplay_responses=True,
+        show_transcripts=True,
+    )
     client = TestClient(Chat(reply, voice=voice).app)
 
     response = client.get("/api/config")
@@ -373,6 +379,8 @@ def test_external_voice_endpoint_is_sent_to_browser() -> None:
     assert response.json()["voice"] == {
         "enabled": True,
         "endpoint": "https://api.example.com/voice-note",
+        "autoplayResponses": True,
+        "showTranscripts": True,
         "maxSeconds": 120,
         "mimeTypes": [
             "audio/webm;codecs=opus",
@@ -380,6 +388,16 @@ def test_external_voice_endpoint_is_sent_to_browser() -> None:
             "audio/mp4",
         ],
     }
+
+
+def test_voice_transcripts_are_hidden_by_default() -> None:
+    voice = VoiceInput(endpoint="https://api.example.com/voice-note")
+    client = TestClient(Chat(reply, voice=voice).app)
+
+    response = client.get("/api/config")
+
+    assert response.json()["voice"]["autoplayResponses"] is True
+    assert response.json()["voice"]["showTranscripts"] is False
 
 
 def test_shortcuts_are_sent_to_browser() -> None:

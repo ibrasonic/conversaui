@@ -59,7 +59,7 @@ and `high-contrast`.
 
 ConversaUI records, displays, plays, and uploads voice-note messages. Your backend
 may transcribe the audio and continue any agent logic. The transcript is not inserted
-into the message box.
+into the message box. Backend-provided transcripts remain internal by default.
 
 ```python
 import conversaui as ui
@@ -85,6 +85,17 @@ Use `VoiceInput(endpoint="https://api.example.com/voice-note")` when the backend
 hosted separately. The endpoint receives multipart fields named `audio` and `history`
 and returns the same Server-Sent Event stream as a text message.
 
+Assistant audio uses native playback controls and starts automatically by default.
+Set `autoplay_responses=False` when users should press Play themselves.
+
+Voice transcripts remain available to backend conversation history but are not shown
+in the interface by default. Set `show_transcripts=True` only when both user and
+assistant voice-note transcripts should be visible.
+
+Response completion preserves the user's current focus. The composer keeps focus when
+the user remains there, but ConversaUI does not move focus back from the message list
+or another control.
+
 Your text or voice handler can return a playable assistant voice note from any TTS
 backend. ConversaUI displays the audio; it does not generate speech:
 
@@ -95,13 +106,15 @@ def reply(message, history):
         speech_bytes,
         content_type="audio/mpeg",
         transcript="The text spoken in this response",
+        input_transcript="The recognized text from the user's recording",
         label="Assistant voice reply",
     )
 ```
 
-`VoiceNote` accepts audio bytes, a local audio file, or an HTTP/HTTPS URL. Providing
-the optional transcript gives later backend calls meaningful conversation history.
-Voice notes use accessible native playback controls and do not show text-copy buttons.
+`VoiceNote` accepts audio bytes, a local audio file, or an HTTP/HTTPS URL. The optional
+`transcript` and `input_transcript` values preserve the assistant and user speech for
+later backend calls. They are displayed only when `show_transcripts=True`. Voice notes
+use accessible native playback controls and do not show text-copy buttons.
 
 ## Attachments
 

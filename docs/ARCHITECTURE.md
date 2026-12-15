@@ -54,9 +54,23 @@ backend chooses whether and how to transcribe it. ConversaUI only:
 3. Sends the recorded audio and metadata to the backend.
 4. Displays the text, audio, or error events returned by the backend.
 5. Provides accessible playback controls for returned audio.
+6. Preserves backend-provided user and assistant transcripts in conversation history.
+
+Assistant audio attempts automatic playback by default; applications can disable it
+with `VoiceInput(autoplay_responses=False)`. User and assistant transcripts remain
+hidden from the interface and accessibility labels by default while still being sent
+in later backend history. Applications opt into visible transcripts with
+`VoiceInput(show_transcripts=True)`.
 
 ConversaUI never selects, downloads, hosts, or runs a transcription or text-to-speech
 model.
+
+## Focus management
+
+Submitting a message normally leaves focus in the composer. ConversaUI records the
+focused element when a request starts and returns focus to the composer only when the
+user has not moved elsewhere. A completed response therefore cannot steal focus from
+the keyboard-navigable message list, history selector, or another control.
 
 ## Frontend
 

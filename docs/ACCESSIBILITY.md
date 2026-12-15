@@ -5,7 +5,9 @@ guarantee that applications remain conformant after custom content or styling.
 
 ## Non-negotiable behavior
 
-- The message composer keeps focus after submission.
+- The message composer keeps focus after submission unless the user intentionally
+  moves focus while waiting; response completion never steals focus from the message
+  list or another control.
 - The composer is never disabled merely to prevent duplicate submission.
 - Streaming tokens are not announced individually.
 - A dedicated polite live region announces only submitted user messages and
@@ -22,7 +24,12 @@ guarantee that applications remain conformant after custom content or styling.
 - Keyboard behavior follows WAI-ARIA Authoring Practices.
 - Themes meet text and non-text contrast requirements.
 - Motion respects `prefers-reduced-motion`.
-- Audio never communicates information without a visual equivalent.
+- Voice notes always expose native playback controls. Transcripts are retained for
+  backend history but hidden by default; applications that require a visual text
+  alternative must enable `VoiceInput(show_transcripts=True)`.
+- Assistant voice replies attempt automatic playback by default and retain native
+  controls when browser policy blocks it. Applications can set
+  `VoiceInput(autoplay_responses=False)` to require manual playback.
 - Voice recording exposes named start and stop controls and recording duration.
 - Optional attachments expose a named `Alt+A` picker, visible type and size
   metadata, individually named removal controls, and text delivery states.

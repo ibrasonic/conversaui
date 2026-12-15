@@ -3,6 +3,29 @@
 All notable changes to ConversaUI are documented here. The project follows
 [Semantic Versioning](https://semver.org/).
 
+## 1.2.0 — 2026-12-15
+
+### Added
+
+- Added `VoiceInput.autoplay_responses`, enabled by default, so applications can
+  require manual assistant-audio playback when needed.
+- Added `VoiceInput.show_transcripts`, disabled by default, for optional visible user
+  and assistant voice-note transcripts.
+- Added `VoiceNote.input_transcript` so recognized user speech can remain available
+  to later backend history without appearing in the interface.
+
+### Changed
+
+- Assistant voice responses now attempt automatic playback while retaining native
+  playback controls as a browser-policy fallback.
+- Voice transcripts remain internal by default and are excluded from visible content
+  and voice-message accessibility labels.
+
+### Fixed
+
+- Response completion no longer moves focus to the composer after the user has moved
+  into the message list or another control.
+
 ## 1.1.0 — 2026-12-15
 
 ### Added

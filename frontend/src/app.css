@@ -457,6 +457,13 @@ select {
   min-width: 180px;
 }
 
+.voice-transcript-text {
+  margin-top: 10px;
+  padding-top: 10px;
+  color: var(--text);
+  border-top: 1px solid var(--border);
+}
+
 .message-attachments,
 .selected-attachments {
   display: grid;

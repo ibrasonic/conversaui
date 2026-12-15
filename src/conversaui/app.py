@@ -163,6 +163,8 @@ class Chat:
                     {
                         "enabled": True,
                         "endpoint": self.voice.browser_endpoint,
+                        "autoplayResponses": self.voice.autoplay_responses,
+                        "showTranscripts": self.voice.show_transcripts,
                         "maxSeconds": self.voice.max_seconds,
                         "mimeTypes": self.voice.mime_types,
                     }
@@ -602,6 +604,7 @@ class Chat:
                 "url": url,
                 "contentType": part.content_type or _audio_content_type(source),
                 "transcript": part.transcript,
+                "inputTranscript": part.input_transcript,
                 "label": part.label,
             },
         ).to_sse()

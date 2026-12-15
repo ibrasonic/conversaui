@@ -21,6 +21,7 @@ class VoiceNote:
     source: bytes | str | Path
     content_type: str | None = None
     transcript: str | None = None
+    input_transcript: str | None = None
     label: str = "Voice note"
 
     def __post_init__(self) -> None:
@@ -36,6 +37,8 @@ class VoiceNote:
             raise ValueError("VoiceNote content_type must be an audio MIME type.")
         if self.transcript is not None and not self.transcript.strip():
             raise ValueError("VoiceNote transcript cannot be empty.")
+        if self.input_transcript is not None and not self.input_transcript.strip():
+            raise ValueError("VoiceNote input_transcript cannot be empty.")
         if not self.label.strip():
             raise ValueError("VoiceNote label cannot be empty.")
 
@@ -112,6 +115,8 @@ class Sounds:
 class VoiceInput:
     handler: VoiceHandler | None = None
     endpoint: str | None = None
+    autoplay_responses: bool = True
+    show_transcripts: bool = False
     max_seconds: int = 120
     max_bytes: int = 15 * 1024 * 1024
     mime_types: tuple[str, ...] = (

@@ -48,6 +48,8 @@ export interface SoundConfig {
 export interface VoiceConfig {
   enabled: boolean;
   endpoint?: string;
+  autoplayResponses?: boolean;
+  showTranscripts?: boolean;
   maxSeconds?: number;
   mimeTypes?: string[];
 }
@@ -125,6 +127,7 @@ export interface StreamEvent {
     url?: string;
     contentType?: string | null;
     transcript?: string | null;
+    inputTranscript?: string | null;
     label?: string;
   };
 }
