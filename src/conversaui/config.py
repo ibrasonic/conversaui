@@ -1,0 +1,234 @@
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import asdict, dataclass, fields
+from pathlib import Path
+from typing import Any, Protocol
+from urllib.parse import urlparse
+
+from conversaui.protocol import Message
+
+
+@dataclass(frozen=True, slots=True)
+class AudioUpload:
+    content: bytes
+    content_type: str
+    filename: str
+
+
+@dataclass(frozen=True, slots=True)
+class VoiceNote:
+    source: bytes | str | Path
+    content_type: str | None = None
+    transcript: str | None = None
+    label: str = "Voice note"
+
+    def __post_init__(self) -> None:
+        if isinstance(self.source, bytes) and not self.source:
+            raise ValueError("VoiceNote audio content cannot be empty.")
+        if isinstance(self.source, bytes) and self.content_type is None:
+            raise ValueError("VoiceNote content_type is required for audio bytes.")
+        if isinstance(self.source, str):
+            scheme = urlparse(self.source).scheme
+            if scheme and scheme not in {"http", "https"} and not Path(self.source).drive:
+                raise ValueError("VoiceNote URLs must use HTTP or HTTPS.")
+        if self.content_type and not self.content_type.startswith("audio/"):
+            raise ValueError("VoiceNote content_type must be an audio MIME type.")
+        if self.transcript is not None and not self.transcript.strip():
+            raise ValueError("VoiceNote transcript cannot be empty.")
+        if not self.label.strip():
+            raise ValueError("VoiceNote label cannot be empty.")
+
+
+class VoiceHandler(Protocol):
+    def __call__(self, upload: AudioUpload, history: Sequence[Message]) -> Any: ...
+
+
+@dataclass(frozen=True, slots=True)
+class Conversation:
+    id: str
+    title: str
+    messages: tuple[Message, ...]
+
+    def __init__(
+        self,
+        id: str,
+        title: str,
+        messages: Sequence[Message],
+    ) -> None:
+        if not id.strip():
+            raise ValueError("Conversation id cannot be empty.")
+        if not title.strip():
+            raise ValueError("Conversation title cannot be empty.")
+        if any(message.role not in {"user", "assistant"} for message in messages):
+            raise ValueError("Conversation messages require role `user` or `assistant`.")
+        object.__setattr__(self, "id", id)
+        object.__setattr__(self, "title", title)
+        object.__setattr__(self, "messages", tuple(messages))
+
+
+class ConversationLoader(Protocol):
+    def __call__(self) -> Any: ...
+
+
+@dataclass(frozen=True, slots=True)
+class ConversationHistory:
+    loader: ConversationLoader
+
+
+@dataclass(frozen=True, slots=True)
+class Sound:
+    path: Path
+    volume: float = 1.0
+
+    def __init__(self, path: str | Path, *, volume: float = 1.0) -> None:
+        if not 0 <= volume <= 1:
+            raise ValueError("Sound volume must be between 0 and 1.")
+        object.__setattr__(self, "path", Path(path).resolve())
+        object.__setattr__(self, "volume", volume)
+
+
+SoundValue = str | Path | Sound | None
+
+
+@dataclass(frozen=True, slots=True)
+class Sounds:
+    sent: SoundValue = None
+    received: SoundValue = None
+    error: SoundValue = None
+    recording_start: SoundValue = None
+    recording_stop: SoundValue = None
+
+    def resolved(self) -> dict[str, Sound]:
+        sounds: dict[str, Sound] = {}
+        for item in fields(self):
+            value = getattr(self, item.name)
+            if value is not None:
+                sounds[item.name] = value if isinstance(value, Sound) else Sound(value)
+        return sounds
+
+
+@dataclass(frozen=True, slots=True)
+class VoiceInput:
+    handler: VoiceHandler | None = None
+    endpoint: str | None = None
+    max_seconds: int = 120
+    max_bytes: int = 15 * 1024 * 1024
+    mime_types: tuple[str, ...] = (
+        "audio/webm;codecs=opus",
+        "audio/webm",
+        "audio/mp4",
+    )
+
+    def __post_init__(self) -> None:
+        if self.handler is None and self.endpoint is None:
+            raise ValueError("VoiceInput requires a backend `handler` or `endpoint`.")
+        if self.handler is not None and self.endpoint is not None:
+            raise ValueError("VoiceInput accepts either `handler` or `endpoint`, not both.")
+        if self.max_seconds <= 0:
+            raise ValueError("VoiceInput max_seconds must be greater than zero.")
+        if self.max_bytes <= 0:
+            raise ValueError("VoiceInput max_bytes must be greater than zero.")
+        if not self.mime_types:
+            raise ValueError("VoiceInput requires at least one supported MIME type.")
+
+    @property
+    def browser_endpoint(self) -> str:
+        return self.endpoint or "/api/audio"
+
+
+@dataclass(frozen=True, slots=True)
+class Labels:
+    conversation: str = "Conversation"
+    conversation_history: str = "Chat history"
+    open_conversation: str = "Open conversation"
+    empty_title: str = "Start a conversation"
+    empty_description: str = "Type a message below. Your conversation will appear here."
+    message: str = "Message"
+    placeholder: str = "Type your message"
+    send: str = "Send message"
+    stop_response: str = "Stop response"
+    start_recording: str = "Start voice recording"
+    stop_recording: str = "Stop voice recording"
+    recording: str = "Recording"
+    sending_voice_note: str = "Sending voice note"
+    voice_note: str = "Voice note"
+    mute_sounds: str = "Mute sounds"
+    enable_sounds: str = "Enable sounds"
+    copy_message: str = "Copy message"
+    copied: str = "Message copied."
+    user_name: str = "You"
+    composer_help: str = "Press Enter to send. Press Shift and Enter for a new line."
+
+    def to_dict(self) -> dict[str, str]:
+        return {
+            _snake_to_camel(name): value
+            for name, value in asdict(self).items()
+        }
+
+
+def _snake_to_camel(value: str) -> str:
+    first, *rest = value.split("_")
+    return first + "".join(word.capitalize() for word in rest)
+
+
+@dataclass(frozen=True, slots=True)
+class Shortcuts:
+    send_message: str | None = "Enter"
+    stop_response: str | None = "Escape"
+    focus_history: str | None = "Alt+1"
+    focus_messages: str | None = "Alt+2"
+    focus_composer: str | None = "Alt+E"
+    toggle_recording: str | None = None
+    toggle_sounds: str | None = None
+    copy_last_message: str | None = None
+    next_theme: str | None = None
+
+    def __post_init__(self) -> None:
+        configured: dict[str, str] = {}
+        for item in fields(self):
+            shortcut = getattr(self, item.name)
+            if shortcut is None:
+                continue
+            normalized = _normalize_shortcut(shortcut)
+            if normalized in configured:
+                other = configured[normalized]
+                raise ValueError(
+                    f"Keyboard shortcut {shortcut!r} is assigned to both "
+                    f"{other!r} and {item.name!r}."
+                )
+            configured[normalized] = item.name
+
+    def to_dict(self) -> dict[str, str | None]:
+        return {
+            _snake_to_camel(name): value
+            for name, value in asdict(self).items()
+        }
+
+
+def _normalize_shortcut(shortcut: str) -> str:
+    parts = [part.strip() for part in shortcut.split("+")]
+    if not parts or any(not part for part in parts):
+        raise ValueError(f"Invalid keyboard shortcut {shortcut!r}.")
+
+    modifiers = {"alt", "control", "ctrl", "meta", "shift"}
+    aliases = {"ctrl": "control"}
+    key = parts[-1].lower()
+    if key in modifiers:
+        raise ValueError(f"Keyboard shortcut requires a non-modifier key: {shortcut!r}.")
+    if any(part.lower() not in modifiers for part in parts[:-1]):
+        raise ValueError(f"Invalid keyboard shortcut modifier in {shortcut!r}.")
+    normalized_modifiers = [
+        aliases.get(part.lower(), part.lower()) for part in parts[:-1]
+    ]
+    if len(set(normalized_modifiers)) != len(normalized_modifiers):
+        raise ValueError(f"Keyboard shortcut modifiers cannot repeat: {shortcut!r}.")
+
+    safe_unmodified = {"enter", "escape"} | {f"f{number}" for number in range(1, 13)}
+    if len(parts) == 1 and key not in safe_unmodified:
+        raise ValueError(
+            "Global single-key shortcuts require a modifier to avoid conflicts "
+            f"with typing and assistive technology: {shortcut!r}."
+        )
+    return "+".join([*sorted(normalized_modifiers), key])
+

@@ -1,0 +1,501 @@
+from __future__ import annotations
+
+import inspect
+import json
+import logging
+import mimetypes
+import threading
+import time
+import webbrowser
+from collections import OrderedDict
+from collections.abc import AsyncIterator, Sequence
+from dataclasses import fields
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlparse
+from urllib.request import urlopen
+from uuid import uuid4
+
+from starlette.applications import Starlette
+from starlette.concurrency import run_in_threadpool
+from starlette.datastructures import UploadFile
+from starlette.formparsers import MultiPartException
+from starlette.requests import Request
+from starlette.responses import (
+    FileResponse,
+    JSONResponse,
+    PlainTextResponse,
+    Response,
+    StreamingResponse,
+)
+from starlette.routing import Mount, Route
+from starlette.staticfiles import StaticFiles
+
+from conversaui.config import (
+    AudioUpload,
+    Conversation,
+    ConversationHistory,
+    Labels,
+    Shortcuts,
+    Sound,
+    Sounds,
+    VoiceInput,
+    VoiceNote,
+)
+from conversaui.handlers import (
+    ChatHandler,
+    ResponsePart,
+    iterate_handler,
+    iterate_response,
+)
+from conversaui.protocol import Event, EventType, Message
+from conversaui.theme import BUILT_IN_THEMES, Theme
+
+logger = logging.getLogger(__name__)
+STATIC_DIR = Path(__file__).parent / "static"
+DEFAULT_SOUNDS_DIR = Path(__file__).parent / "default_sounds"
+MAX_GENERATED_AUDIO_ASSETS = 100
+
+
+class Chat:
+    def __init__(
+        self,
+        handler: ChatHandler,
+        *,
+        title: str = "ConversaUI",
+        description: str = "",
+        theme: str | Theme = "professional",
+        logo: str | Path | None = None,
+        sounds: Sounds | dict[str, str | Path | Sound] | None = None,
+        voice: VoiceInput | None = None,
+        conversation_history: ConversationHistory | None = None,
+        labels: Labels | None = None,
+        show_theme_picker: bool = True,
+        show_copy_button: bool = True,
+        shortcuts: Shortcuts | None = None,
+    ) -> None:
+        self.handler = handler
+        self.title = title
+        self.description = description
+        self.theme = theme if isinstance(theme, Theme) else Theme(theme)
+        self.logo = Path(logo).resolve() if logo else None
+        self.sounds = _resolve_sounds(sounds)
+        self.voice = voice
+        self.conversation_history = conversation_history
+        self.labels = labels or Labels()
+        self.show_theme_picker = show_theme_picker
+        self.show_copy_button = show_copy_button
+        self.shortcuts = shortcuts or Shortcuts()
+        self._generated_audio: OrderedDict[str, VoiceNote] = OrderedDict()
+        self._validate_assets()
+        self.app = self._create_app()
+
+    def _validate_assets(self) -> None:
+        assets = [
+            asset
+            for asset in [self.logo, *(sound.path for sound in self.sounds.values())]
+            if asset
+        ]
+        missing = [str(asset) for asset in assets if not asset.is_file()]
+        if missing:
+            raise FileNotFoundError(f"ConversaUI asset files do not exist: {', '.join(missing)}")
+
+    def _create_app(self) -> Starlette:
+        if not (STATIC_DIR / "index.html").is_file():
+            raise RuntimeError(
+                "ConversaUI frontend assets are missing. Run `npm run build` in `frontend`."
+            )
+
+        routes = [
+            Route("/api/config", self._config, methods=["GET"]),
+            Route("/api/conversations", self._conversations, methods=["GET"]),
+            Route("/api/chat", self._chat, methods=["POST"]),
+            Route("/api/audio", self._audio, methods=["POST"]),
+            Route(
+                "/api/audio-output/{asset_id:str}",
+                self._audio_output,
+                methods=["GET"],
+            ),
+            Route("/assets/brand/{name:str}", self._asset, methods=["GET"]),
+            Mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="frontend"),
+        ]
+        return Starlette(routes=routes)
+
+    async def _config(self, request: Request) -> JSONResponse:
+        del request
+        return JSONResponse(
+            {
+                "title": self.title,
+                "description": self.description,
+                "theme": self.theme.name,
+                "themeTokens": self.theme.css_tokens(),
+                "themes": BUILT_IN_THEMES,
+                "showThemePicker": self.show_theme_picker,
+                "showCopyButton": self.show_copy_button,
+                "logo": "/assets/brand/logo" if self.logo else None,
+                "sounds": {
+                    name: {
+                        "url": f"/assets/brand/sound-{name}",
+                        "volume": sound.volume,
+                    }
+                    for name, sound in self.sounds.items()
+                },
+                "voice": (
+                    {
+                        "enabled": True,
+                        "endpoint": self.voice.browser_endpoint,
+                        "maxSeconds": self.voice.max_seconds,
+                        "mimeTypes": self.voice.mime_types,
+                    }
+                    if self.voice
+                    else {"enabled": False}
+                ),
+                "conversationHistory": {
+                    "enabled": self.conversation_history is not None,
+                },
+                "labels": self.labels.to_dict(),
+                "shortcuts": self.shortcuts.to_dict(),
+            }
+        )
+
+    async def _conversations(self, request: Request) -> JSONResponse:
+        del request
+        if self.conversation_history is None:
+            return JSONResponse(
+                {"error": "No conversation history backend is configured."},
+                status_code=404,
+            )
+
+        try:
+            loader = self.conversation_history.loader
+            if inspect.iscoroutinefunction(loader):
+                result = await loader()
+            else:
+                result = await run_in_threadpool(loader)
+            if inspect.isawaitable(result):
+                result = await result
+            if not isinstance(result, Sequence) or isinstance(result, (str, bytes)):
+                raise TypeError("Conversation history loaders must return a sequence.")
+            if not all(isinstance(item, Conversation) for item in result):
+                raise TypeError(
+                    "Conversation history loaders must return Conversation objects."
+                )
+            ids = [conversation.id for conversation in result]
+            if len(ids) != len(set(ids)):
+                raise ValueError("Conversation history ids must be unique.")
+        except Exception as error:
+            logger.exception("ConversaUI conversation history loader failed")
+            return JSONResponse({"error": str(error)}, status_code=500)
+
+        return JSONResponse(
+            [
+                {
+                    "id": conversation.id,
+                    "title": conversation.title,
+                    "messages": [
+                        {"role": message.role, "content": message.content}
+                        for message in conversation.messages
+                    ],
+                }
+                for conversation in result
+            ]
+        )
+
+    async def _asset(self, request: Request) -> FileResponse | PlainTextResponse:
+        name = request.path_params["name"]
+        if name == "logo" and self.logo:
+            return FileResponse(self.logo)
+        if name.startswith("sound-"):
+            sound = self.sounds.get(name.removeprefix("sound-"))
+            if sound:
+                return FileResponse(sound.path)
+        return PlainTextResponse("Asset not found.", status_code=404)
+
+    async def _audio_output(
+        self,
+        request: Request,
+    ) -> FileResponse | Response | PlainTextResponse:
+        note = self._generated_audio.get(request.path_params["asset_id"])
+        if note is None:
+            return PlainTextResponse("Audio not found.", status_code=404)
+
+        self._generated_audio.move_to_end(request.path_params["asset_id"])
+        if isinstance(note.source, bytes):
+            return Response(
+                note.source,
+                media_type=note.content_type or "application/octet-stream",
+                headers={"Cache-Control": "private, max-age=3600"},
+            )
+        return FileResponse(
+            Path(note.source),
+            media_type=note.content_type or _audio_content_type(note.source),
+            headers={"Cache-Control": "private, max-age=3600"},
+        )
+
+    async def _audio(self, request: Request) -> JSONResponse | StreamingResponse:
+        if not self.voice or not self.voice.handler:
+            return JSONResponse(
+                {"error": "No local audio backend is configured."},
+                status_code=404,
+            )
+
+        content_length = request.headers.get("content-length")
+        if content_length:
+            try:
+                declared_length = int(content_length)
+            except ValueError:
+                return JSONResponse(
+                    {"error": "Audio Content-Length must be an integer."},
+                    status_code=400,
+                )
+            if declared_length > self.voice.max_bytes:
+                return JSONResponse(
+                    {"error": f"Audio upload exceeds {self.voice.max_bytes} bytes."},
+                    status_code=413,
+                )
+
+        try:
+            async with request.form(
+                max_files=1,
+                max_fields=1,
+                max_part_size=self.voice.max_bytes,
+            ) as form:
+                audio = form.get("audio")
+                history_json = form.get("history", "[]")
+                if not isinstance(audio, UploadFile):
+                    return JSONResponse(
+                        {"error": "Multipart field `audio` must contain a file."},
+                        status_code=422,
+                    )
+                if not isinstance(history_json, str):
+                    return JSONResponse(
+                        {"error": "Multipart field `history` must contain JSON text."},
+                        status_code=422,
+                    )
+                content = await audio.read(self.voice.max_bytes + 1)
+                upload = AudioUpload(
+                    content=content,
+                    content_type=audio.content_type or "application/octet-stream",
+                    filename=audio.filename or "voice-note",
+                )
+        except MultiPartException as error:
+            return JSONResponse({"error": str(error)}, status_code=413)
+
+        if not upload.content:
+            return JSONResponse({"error": "Voice note is empty."}, status_code=422)
+        if upload.content_type not in self.voice.mime_types:
+            return JSONResponse(
+                {"error": f"Unsupported voice-note MIME type: {upload.content_type}."},
+                status_code=415,
+            )
+        if len(upload.content) > self.voice.max_bytes:
+            return JSONResponse(
+                {"error": f"Voice note exceeds {self.voice.max_bytes} bytes."},
+                status_code=413,
+            )
+        try:
+            history = _parse_history(json.loads(history_json))
+        except (json.JSONDecodeError, ValueError) as error:
+            return JSONResponse({"error": f"Invalid voice-note history: {error}"}, status_code=422)
+
+        return StreamingResponse(
+            self._voice_events(upload, history),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
+
+    async def _voice_events(
+        self,
+        upload: AudioUpload,
+        history: Sequence[Message],
+    ) -> AsyncIterator[str]:
+        run_id = str(uuid4())
+        yield Event(EventType.RUN_STARTED, run_id, {"input": "voice"}).to_sse()
+        try:
+            handler = self.voice.handler if self.voice else None
+            if handler is None:
+                raise RuntimeError("No voice-note backend is configured.")
+            async for part in iterate_handler(handler, upload, history):
+                yield self._response_event(run_id, part)
+        except Exception as error:
+            logger.exception("ConversaUI voice-note handler failed")
+            yield Event(EventType.RUN_ERROR, run_id, {"message": str(error)}).to_sse()
+            return
+        yield Event(EventType.RUN_FINISHED, run_id, {}).to_sse()
+
+    async def _chat(self, request: Request) -> StreamingResponse | JSONResponse:
+        try:
+            raw_payload: Any = await request.json()
+        except ValueError:
+            return JSONResponse({"error": "Request body must be valid JSON."}, status_code=400)
+        if not isinstance(raw_payload, dict):
+            return JSONResponse(
+                {"error": "Request body must be a JSON object."},
+                status_code=422,
+            )
+        payload: dict[str, Any] = raw_payload
+
+        message = payload.get("message")
+        if not isinstance(message, str) or not message.strip():
+            return JSONResponse(
+                {"error": "`message` must be a non-empty string."},
+                status_code=422,
+            )
+
+        try:
+            history = _parse_history(payload.get("history", []))
+        except ValueError as error:
+            return JSONResponse({"error": str(error)}, status_code=422)
+
+        return StreamingResponse(
+            self._events(message.strip(), history),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
+
+    async def _events(
+        self,
+        message: str,
+        history: Sequence[Message],
+    ) -> AsyncIterator[str]:
+        run_id = str(uuid4())
+        yield Event(EventType.RUN_STARTED, run_id, {}).to_sse()
+        try:
+            async for part in iterate_response(self.handler, message, history):
+                yield self._response_event(run_id, part)
+        except Exception as error:
+            logger.exception("ConversaUI chat handler failed")
+            yield Event(
+                EventType.RUN_ERROR,
+                run_id,
+                {"message": str(error)},
+            ).to_sse()
+            return
+        yield Event(EventType.RUN_FINISHED, run_id, {}).to_sse()
+
+    def _response_event(self, run_id: str, part: ResponsePart) -> str:
+        if isinstance(part, str):
+            return Event(EventType.TEXT_DELTA, run_id, {"text": part}).to_sse()
+
+        source = part.source
+        if isinstance(source, str) and urlparse(source).scheme in {"http", "https"}:
+            url = source
+        else:
+            path = Path(source) if not isinstance(source, bytes) else None
+            if path is not None and not path.is_file():
+                raise FileNotFoundError(f"VoiceNote audio file does not exist: {path}")
+            asset_id = str(uuid4())
+            self._generated_audio[asset_id] = part
+            self._generated_audio.move_to_end(asset_id)
+            while len(self._generated_audio) > MAX_GENERATED_AUDIO_ASSETS:
+                self._generated_audio.popitem(last=False)
+            url = f"/api/audio-output/{asset_id}"
+
+        return Event(
+            EventType.AUDIO_MESSAGE,
+            run_id,
+            {
+                "url": url,
+                "contentType": part.content_type or _audio_content_type(source),
+                "transcript": part.transcript,
+                "label": part.label,
+            },
+        ).to_sse()
+
+    def launch(
+        self,
+        *,
+        host: str = "127.0.0.1",
+        port: int = 7860,
+        open_browser: bool = True,
+    ) -> None:
+        import uvicorn
+
+        if open_browser:
+            browser_host = "127.0.0.1" if host in {"0.0.0.0", "::"} else host
+            formatted_host = (
+                f"[{browser_host}]" if ":" in browser_host else browser_host
+            )
+            url = f"http://{formatted_host}:{port}/"
+            threading.Thread(
+                target=_open_browser_when_ready,
+                args=(url,),
+                daemon=True,
+                name="conversaui-browser",
+            ).start()
+        uvicorn.run(self.app, host=host, port=port)
+
+
+def _parse_history(value: object) -> list[Message]:
+    if not isinstance(value, list):
+        raise ValueError("`history` must be a list of message objects.")
+
+    history: list[Message] = []
+    for item in value:
+        if not isinstance(item, dict):
+            raise ValueError("Each history item must be an object.")
+        role = item.get("role")
+        content = item.get("content")
+        if role not in {"user", "assistant"} or not isinstance(content, str):
+            raise ValueError(
+                "Each history item requires role `user` or `assistant` and string content."
+            )
+        history.append(Message(role=role, content=content))
+    return history
+
+
+def _resolve_sounds(
+    value: Sounds | dict[str, str | Path | Sound] | None,
+) -> dict[str, Sound]:
+    if value is None:
+        return {
+            "sent": Sound(DEFAULT_SOUNDS_DIR / "sent.mp3", volume=0.55),
+            "received": Sound(DEFAULT_SOUNDS_DIR / "received.mp3", volume=0.65),
+            "error": Sound(DEFAULT_SOUNDS_DIR / "error.mp3"),
+            "recording_start": Sound(DEFAULT_SOUNDS_DIR / "recording-start.mp3"),
+            "recording_stop": Sound(DEFAULT_SOUNDS_DIR / "recording-stop.mp3"),
+        }
+    if isinstance(value, Sounds):
+        return value.resolved()
+
+    allowed = {field.name for field in fields(Sounds)}
+    unknown = set(value) - allowed
+    if unknown:
+        raise ValueError(f"Unknown sound events: {', '.join(sorted(unknown))}.")
+    return {
+        name: sound if isinstance(sound, Sound) else Sound(sound)
+        for name, sound in value.items()
+    }
+
+
+def _audio_content_type(source: bytes | str | Path) -> str | None:
+    if isinstance(source, bytes):
+        return None
+    return mimetypes.guess_type(str(source))[0]
+
+
+def _open_browser_when_ready(
+    url: str,
+    *,
+    attempts: int = 80,
+    delay: float = 0.1,
+) -> None:
+    for _ in range(attempts):
+        try:
+            with urlopen(url, timeout=0.25):
+                pass
+        except OSError:
+            time.sleep(delay)
+            continue
+
+        try:
+            opened = webbrowser.open(url)
+        except webbrowser.Error:
+            logger.exception("ConversaUI could not open the default browser")
+            return
+        if not opened:
+            logger.warning("ConversaUI could not find a browser to open %s", url)
+        return
+
+    logger.warning("ConversaUI did not open a browser because %s was not ready.", url)
+

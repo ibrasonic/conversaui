@@ -1,0 +1,90 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "conversaui"
+version = "1.0.0"
+description = "Accessible, framework-independent conversational AI interfaces for Python."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "Apache-2.0"
+authors = [
+  { name = "Ibrahim Badawy", email = "ibrahim.m.badawy@gmail.com" },
+]
+keywords = ["ai", "chat", "agents", "accessibility", "ui", "svelte"]
+classifiers = [
+  "Development Status :: 5 - Production/Stable",
+  "Environment :: Web Environment",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: Apache Software License",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
+  "Typing :: Typed",
+]
+dependencies = [
+  "python-multipart>=0.0.20,<1",
+  "starlette>=1.6,<2",
+  "uvicorn>=0.38,<1",
+]
+
+[project.optional-dependencies]
+dev = [
+  "build>=1.3",
+  "httpx2>=0.1",
+  "mypy>=1.18",
+  "pytest>=9",
+  "pytest-asyncio>=1.3",
+  "ruff>=0.14",
+  "twine>=6",
+]
+
+[project.urls]
+Homepage = "https://github.com/ibrasonic/conversaui"
+Documentation = "https://github.com/ibrasonic/conversaui#readme"
+Issues = "https://github.com/ibrasonic/conversaui/issues"
+Source = "https://github.com/ibrasonic/conversaui"
+Changelog = "https://github.com/ibrasonic/conversaui/blob/main/CHANGELOG.md"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/conversaui"]
+
+[tool.hatch.build.targets.sdist]
+include = [
+  "/src",
+  "/tests",
+  "/examples",
+  "/frontend",
+  "/README.md",
+  "/CHANGELOG.md",
+  "/CODE_OF_CONDUCT.md",
+  "/CONTRIBUTING.md",
+  "/GOVERNANCE.md",
+  "/LICENSE",
+  "/NOTICE",
+  "/SECURITY.md",
+  "/docs",
+]
+
+[tool.pytest.ini_options]
+addopts = "-q"
+testpaths = ["tests"]
+asyncio_mode = "auto"
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
+
+[tool.mypy]
+python_version = "3.10"
+strict = true
+packages = ["conversaui"]
+

@@ -1,0 +1,202 @@
+# ConversaUI
+
+**Any agent. One accessible UI.**
+
+ConversaUI is a backend-independent UI layer for conversational AI. Bring a normal
+function, async function, generator, async generator, or remote backend and get a
+polished web interface without adopting a specific agent framework.
+
+> **Project status:** 1.0 stable. Public APIs follow semantic versioning and the
+> compatibility policy in [COMPATIBILITY.md](docs/COMPATIBILITY.md).
+
+## Quick start
+
+```bash
+pip install conversaui
+```
+
+```python
+import conversaui as ui
+
+def reply(message, history):
+    return "Welcome to IBRASONIC Academy!"
+
+ui.Chat(reply).launch()
+```
+
+`launch()` opens the app in the system's default browser after the local server is
+ready. Use `launch(open_browser=False)` for headless servers and containers.
+
+## Themes and branding
+
+```python
+theme = ui.Theme("ocean", {"primary": "#004f59", "radius": "10px"})
+sounds = ui.Sounds(
+    sent="sent.mp3",
+    received="received.mp3",
+    error="error.mp3",
+    recording_start=ui.Sound("recording-start.mp3", volume=0.6),
+    recording_stop=ui.Sound("recording-stop.mp3", volume=0.8),
+)
+
+ui.Chat(
+    reply,
+    title="IBRASONIC Academy",
+    theme=theme,
+    logo="logo.png",
+    sounds=sounds,
+).launch()
+```
+
+ConversaUI includes default sent, received, error, recording-start, and
+recording-stop sounds. Pass `Sounds(...)` only when you want to replace the
+defaults with your own sound set.
+
+Built-in themes are `professional`, `midnight`, `ocean`, `forest`, `sunset`,
+and `high-contrast`.
+
+## Voice notes
+
+ConversaUI records, displays, plays, and uploads voice-note messages. Your backend
+may transcribe the audio and continue any agent logic. The transcript is not inserted
+into the message box.
+
+```python
+import conversaui as ui
+
+def handle_voice_note(upload: ui.AudioUpload, history) -> str:
+    transcript = my_transcription_backend(upload.content, upload.content_type)
+    return my_agent.run(transcript, history=history)
+
+ui.Chat(
+    reply,
+    voice=ui.VoiceInput(
+        handler=handle_voice_note,
+        max_seconds=90,
+    ),
+    sounds=ui.Sounds(
+        recording_start="recording-start.mp3",
+        recording_stop="recording-stop.mp3",
+    ),
+).launch()
+```
+
+Use `VoiceInput(endpoint="https://api.example.com/voice-note")` when the backend is
+hosted separately. The endpoint receives multipart fields named `audio` and `history`
+and returns the same Server-Sent Event stream as a text message.
+
+Your text or voice handler can return a playable assistant voice note from any TTS
+backend. ConversaUI displays the audio; it does not generate speech:
+
+```python
+def reply(message, history):
+    speech_bytes = my_tts_backend(message)
+    return ui.VoiceNote(
+        speech_bytes,
+        content_type="audio/mpeg",
+        transcript="The text spoken in this response",
+        label="Assistant voice reply",
+    )
+```
+
+`VoiceNote` accepts audio bytes, a local audio file, or an HTTP/HTTPS URL. Providing
+the optional transcript gives later backend calls meaningful conversation history.
+Voice notes use accessible native playback controls and do not show text-copy buttons.
+
+Copy buttons appear on every text message by default. Hide them with:
+
+```python
+ui.Chat(reply, show_copy_button=False).launch()
+```
+
+## Keyboard shortcuts
+
+Shortcuts are optional and exposed to assistive technology through concise,
+natural-language control descriptions. Global character shortcuts require a modifier.
+
+```python
+shortcuts = ui.Shortcuts(
+    send_message="Control+Enter",
+    stop_response="Escape",
+    focus_history="Alt+1",
+    focus_messages="Alt+2",
+    focus_composer="Alt+E",
+    toggle_recording="Alt+R",
+    toggle_sounds="Alt+M",
+    copy_last_message="Control+Shift+C",
+    next_theme="Alt+T",
+)
+
+ui.Chat(reply, shortcuts=shortcuts).launch()
+```
+
+Messages form a keyboard-navigable list. Alt+2 focuses the active message;
+Up/Down, Home, and End move through messages. Enter or Space toggles a focused
+voice note. Alt+E returns to the editor.
+
+Conversation history is optional and supplied by your backend:
+
+```python
+def load_conversations():
+    return [
+        ui.Conversation(
+            "lesson-1",
+            "First lesson",
+            [
+                ui.Message(role="user", content="Hello"),
+                ui.Message(role="assistant", content="Welcome!"),
+            ],
+        )
+    ]
+
+ui.Chat(
+    reply,
+    conversation_history=ui.ConversationHistory(load_conversations),
+).launch()
+```
+
+When configured and non-empty, history appears as a native combobox. Alt+1
+focuses it, selecting a conversation replaces the complete message list, and
+Enter returns focus to the editor. Without a history backend—or when it returns
+no conversations—the history control is not rendered.
+
+## Streaming
+
+```python
+import conversaui as ui
+
+async def reply(message, history):
+    async for token in my_agent.stream(message):
+        yield token
+
+ui.Chat(reply, theme="midnight").launch()
+```
+
+## Design commitments
+
+- WCAG 2.2 AA-oriented components and interaction patterns
+- Reliable keyboard focus and screen-reader announcements
+- Framework-independent sync, async, and streaming handlers
+- No model, agent-framework, RAG, tool, or speech-processing dependencies
+- Professional built-in themes with safe customization
+- Standalone applications with optional audio and branding
+
+## Project boundary
+
+ConversaUI owns presentation and browser interaction. Your backend owns intelligence
+and data processing.
+
+| ConversaUI | Your backend |
+|---|---|
+| Chat layout and input | Models and agent logic |
+| Streaming display | Token generation |
+| Audio recording and upload | Transcription |
+| Accessible audio playback | Speech generation |
+| Conversation-history presentation | Authentication and persistence |
+
+Read [ARCHITECTURE.md](docs/ARCHITECTURE.md) and
+[ACCESSIBILITY.md](docs/ACCESSIBILITY.md) before contributing.
+
+See [ROADMAP.md](docs/ROADMAP.md) for planned post-1.0 work.
+
+
