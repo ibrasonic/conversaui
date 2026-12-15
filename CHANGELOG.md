@@ -3,6 +3,16 @@
 All notable changes to ConversaUI are documented here. The project follows
 [Semantic Versioning](https://semver.org/).
 
+## 1.0.1 — 2026-12-15
+
+### Fixed
+
+- Made keyboard shortcuts reliable when modifiers or keyboard layouts change
+  `KeyboardEvent.key` by also matching the physical key code.
+- Ignored repeated global shortcut events so holding a shortcut cannot trigger
+  an action more than once.
+- Captured global shortcuts before focused child controls can consume them.
+
 ## 1.0.0 — 2026-12-15
 
 First stable release.

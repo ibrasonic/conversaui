@@ -23,6 +23,21 @@ describe("keyboard shortcuts", () => {
     ).toBe(true);
   });
 
+  it("uses the physical key when a modifier or keyboard layout changes the character", () => {
+    expect(
+      matchesShortcut(
+        keyboardEvent("®", { altKey: true, code: "KeyR" }),
+        "Alt+R",
+      ),
+    ).toBe(true);
+    expect(
+      matchesShortcut(
+        keyboardEvent("١", { altKey: true, code: "Digit1" }),
+        "Alt+1",
+      ),
+    ).toBe(true);
+  });
+
   it("normalizes Ctrl for aria-keyshortcuts", () => {
     expect(ariaShortcut("Ctrl+Enter")).toBe("Control+Enter");
     expect(ariaShortcut(null)).toBeUndefined();

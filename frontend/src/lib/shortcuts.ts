@@ -11,9 +11,17 @@ export function matchesShortcut(
   const key = parts.at(-1);
   const modifiers = new Set(parts.slice(0, -1));
   const expectedControl = modifiers.has("control") || modifiers.has("ctrl");
+  const expectedCode = key?.match(/^[a-z]$/)
+    ? `key${key}`
+    : key?.match(/^[0-9]$/)
+      ? `digit${key}`
+      : key;
+  const keyMatches =
+    event.key.toLowerCase() === key ||
+    (Boolean(expectedCode) && event.code.toLowerCase() === expectedCode);
 
   return (
-    event.key.toLowerCase() === key &&
+    keyMatches &&
     event.altKey === modifiers.has("alt") &&
     event.ctrlKey === expectedControl &&
     event.metaKey === modifiers.has("meta") &&

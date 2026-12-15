@@ -120,7 +120,7 @@
       if (config.conversationHistory.enabled) {
         conversations = await getConversations();
       }
-      window.addEventListener("keydown", globalShortcut);
+      window.addEventListener("keydown", globalShortcut, true);
     } catch (error) {
       errorMessage = readableError(error);
       status = `Unable to load the assistant: ${errorMessage}`;
@@ -131,7 +131,7 @@
     clearRecordingTimer();
     voiceRecorder.cancel();
     controller?.abort();
-    window.removeEventListener("keydown", globalShortcut);
+    window.removeEventListener("keydown", globalShortcut, true);
     voiceUrls.forEach((url) => URL.revokeObjectURL(url));
   });
 
@@ -361,7 +361,7 @@
   }
 
   function globalShortcut(event: KeyboardEvent): void {
-    if (event.defaultPrevented || event.isComposing) return;
+    if (event.defaultPrevented || event.isComposing || event.repeat) return;
 
     if (matchesShortcut(event, config.shortcuts.stopResponse) && generating) {
       event.preventDefault();
