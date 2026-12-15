@@ -30,16 +30,27 @@ test("keeps focus and announces a completed response", async ({ page }) => {
     page.getByText("You said: Hello", { exact: true }),
   ).toBeVisible();
   await expect(composer).toBeFocused();
-  await expect(page.getByRole("status")).toHaveText(
-    "My assistant: You said: Hello",
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          (
+            window as typeof window & {
+              messageAnnouncements: string[];
+            }
+          ).messageAnnouncements,
+      ),
+    )
+    .toEqual(["You: Hello", "My assistant: You said: Hello"]);
+  await expect(page.getByRole("status")).toBeEmpty({ timeout: 3000 });
+  await expect(page.locator("#composer-help")).toBeHidden();
+  await expect(page.locator("[data-ui-status]")).toHaveAttribute(
+    "aria-hidden",
+    "true",
   );
-  expect(
-    await page.evaluate(
-      () =>
-        (window as typeof window & { messageAnnouncements: string[] })
-          .messageAnnouncements,
-    ),
-  ).toEqual(["You: Hello", "My assistant: You said: Hello"]);
+  await expect(composer).toHaveAccessibleDescription(
+    /Press Enter to send\. Press Shift and Enter for a new line\./,
+  );
 });
 
 test("copies each text message without replacing the message announcement", async ({
@@ -54,12 +65,11 @@ test("copies each text message without replacing the message announcement", asyn
 
   const copyButtons = page.getByRole("button", { name: "Copy message" });
   await expect(copyButtons).toHaveCount(2);
+  await expect(page.getByRole("status")).toBeEmpty({ timeout: 3000 });
   await copyButtons.last().click();
 
   await expect(page.locator("[data-ui-status]")).toHaveText("Message copied.");
-  await expect(page.getByRole("status")).toHaveText(
-    "My assistant: You said: Copy this",
-  );
+  await expect(page.getByRole("status")).toBeEmpty();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
     "You said: Copy this",
   );

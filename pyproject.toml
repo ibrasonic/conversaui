@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "conversaui"
-version = "1.0.1"
+version = "1.0.2"
 description = "Accessible, framework-independent conversational AI interfaces for Python."
 readme = "README.md"
 requires-python = ">=3.10"

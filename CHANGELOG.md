@@ -3,6 +3,15 @@
 All notable changes to ConversaUI are documented here. The project follows
 [Semantic Versioning](https://semver.org/).
 
+## 1.0.2 — 2026-12-15
+
+### Fixed
+
+- Removed composer help and internal operational status from screen-reader browse
+  navigation while preserving the editor's accessible description.
+- Cleared message live-region content after it is announced so completed messages
+  do not remain as duplicate content after the composer.
+
 ## 1.0.1 — 2026-12-15
 
 ### Fixed

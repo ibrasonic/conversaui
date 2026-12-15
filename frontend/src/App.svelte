@@ -109,6 +109,7 @@
   let controller = $state<AbortController>();
   let sounds = $state<SoundPlayer>();
   let recordingTimer: ReturnType<typeof setInterval> | undefined;
+  let announcementTimer: ReturnType<typeof setTimeout> | undefined;
   const voiceRecorder = new VoiceRecorder();
   const voiceUrls = new Set<string>();
 
@@ -129,6 +130,7 @@
 
   onDestroy(() => {
     clearRecordingTimer();
+    if (announcementTimer) clearTimeout(announcementTimer);
     voiceRecorder.cancel();
     controller?.abort();
     window.removeEventListener("keydown", globalShortcut, true);
@@ -520,9 +522,14 @@
   }
 
   function announceMessage(message: string): void {
+    if (announcementTimer) clearTimeout(announcementTimer);
     announcement = "";
     void tick().then(() => {
       announcement = message;
+      announcementTimer = setTimeout(() => {
+        if (announcement === message) announcement = "";
+        announcementTimer = undefined;
+      }, 1000);
     });
   }
 </script>
@@ -856,7 +863,7 @@
           </button>
         {/if}
       </div>
-      <p id="composer-help">{config.labels.composerHelp}</p>
+      <p id="composer-help" hidden>{config.labels.composerHelp}</p>
     </form>
 
     <div hidden>
@@ -905,7 +912,7 @@
     </div>
   </main>
 
-  <div class="sr-only" data-ui-status>
+  <div class="sr-only" aria-hidden="true" data-ui-status>
     {status}
   </div>
   <div class="sr-only" role="status" aria-live="polite" aria-atomic="true">
