@@ -28,6 +28,22 @@ The browser posts a message and history to `/api/chat`. The server responds with
 Server-Sent Events. Events contain a protocol version and map toward AG-UI concepts.
 WebSocket support is reserved for bidirectional audio and other live inputs.
 
+## Attachment boundary
+
+Attachments use a separate opt-in multipart endpoint and handler. ConversaUI:
+
+1. Enforces a bounded request body, file count, per-file size, and combined size.
+2. Allows only configured content-validated PNG, JPEG, PDF, and UTF-8 text files.
+3. Removes path components and control characters from display filenames.
+4. Keeps uploaded content in memory only for the duration of the handler call.
+5. Displays metadata cards but never renders or parses uploaded file contents.
+6. Returns the same text and voice-note event stream as other inputs.
+
+The application owns authentication, authorization, malware scanning, parsing,
+storage, retention, privacy, prompt-injection defenses, and any transfer to models
+or third-party services. Remote attachment endpoints must implement the same
+validation independently.
+
 ## Voice boundary
 
 The browser may record audio and send the recording to a backend endpoint. The

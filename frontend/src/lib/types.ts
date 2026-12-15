@@ -9,6 +9,13 @@ export interface ChatMessage {
   audioLabel?: string;
   durationSeconds?: number;
   delivery?: "sending" | "sent" | "error";
+  attachments?: MessageAttachment[];
+}
+
+export interface MessageAttachment {
+  name: string;
+  size: number;
+  contentType: string;
 }
 
 export interface HistoryMessage {
@@ -27,6 +34,7 @@ export interface AppConfig {
   logo: string | null;
   sounds: Record<string, SoundConfig>;
   voice: VoiceConfig;
+  attachments: AttachmentConfig;
   conversationHistory: ConversationHistoryConfig;
   labels: Labels;
   shortcuts: Shortcuts;
@@ -41,6 +49,15 @@ export interface VoiceConfig {
   enabled: boolean;
   endpoint?: string;
   maxSeconds?: number;
+  mimeTypes?: string[];
+}
+
+export interface AttachmentConfig {
+  enabled: boolean;
+  endpoint?: string;
+  maxFiles?: number;
+  maxFileSize?: number;
+  maxTotalSize?: number;
   mimeTypes?: string[];
 }
 
@@ -69,6 +86,11 @@ export interface Labels {
   recording: string;
   sendingVoiceNote: string;
   voiceNote: string;
+  attachFiles: string;
+  removeAttachment: string;
+  selectedAttachments: string;
+  sendingAttachments: string;
+  attachments: string;
   muteSounds: string;
   enableSounds: string;
   copyMessage: string;
@@ -83,6 +105,7 @@ export interface Shortcuts {
   focusHistory: string | null;
   focusMessages: string | null;
   focusComposer: string | null;
+  openAttachments: string | null;
   toggleRecording: string | null;
   toggleSounds: string | null;
   copyLastMessage: string | null;

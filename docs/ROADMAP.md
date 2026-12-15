@@ -17,7 +17,7 @@
 The following features are not part of the 1.0 compatibility promise:
 
 - Structured tool calls, results, errors, and approval requests
-- Citations, document previews, files, images, and code artifacts
+- Citations, rich document previews, generated file downloads, and code artifacts
 - Suggested prompts, feedback, retry, edit, and conversation branching
 - AG-UI conformance and published protocol JSON Schema
 - WebSocket and bidirectional live-audio connectors

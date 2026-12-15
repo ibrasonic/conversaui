@@ -15,6 +15,15 @@ def handle_voice_note(upload, history):
     )
 
 
+def handle_attachments(message, attachments, history):
+    del history
+    names = ", ".join(attachment.filename for attachment in attachments)
+    return (
+        f"Received {names} ({sum(attachment.size for attachment in attachments)} bytes)"
+        f"{f' with message: {message}' if message else ''}"
+    )
+
+
 def load_conversations():
     return [
         ui.Conversation(
@@ -44,6 +53,7 @@ ui.Chat(
     title="My assistant",
     theme="ocean",
     voice=ui.VoiceInput(handler=handle_voice_note),
+    attachments=ui.AttachmentInput(handler=handle_attachments),
     conversation_history=ui.ConversationHistory(load_conversations),
     shortcuts=ui.Shortcuts(
         focus_composer="Alt+E",

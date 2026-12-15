@@ -457,6 +457,64 @@ select {
   min-width: 180px;
 }
 
+.message-attachments,
+.selected-attachments {
+  display: grid;
+  gap: 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.message-attachments {
+  margin: 10px 0 0;
+}
+
+.message-attachments li,
+.selected-attachments li {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  background: color-mix(in srgb, var(--surface-muted) 82%, transparent);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.attachment-file-icon {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  place-items: center;
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 10%, var(--surface));
+  border-radius: 9px;
+}
+
+.attachment-file-details {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  gap: 2px;
+}
+
+.attachment-file-details strong {
+  overflow: hidden;
+  font-size: 0.875rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.attachment-file-details > span {
+  color: var(--text-muted);
+  font-size: 0.76rem;
+}
+
+.attachment-delivery {
+  margin-top: 7px;
+}
+
 .voice-duration,
 .delivery-status {
   color: var(--text-muted);
@@ -531,6 +589,42 @@ select {
   font-weight: 700;
 }
 
+.selected-attachments {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  margin: 0 0 8px;
+}
+
+.selected-attachments li {
+  background: var(--surface);
+  box-shadow: 0 4px 12px rgb(26 39 70 / 6%);
+  animation: message-enter var(--motion-medium) var(--ease-out) both;
+}
+
+.selected-attachments button {
+  display: grid;
+  width: 36px;
+  min-height: 36px;
+  flex: 0 0 auto;
+  place-items: center;
+  padding: 0;
+  color: var(--text-muted);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 9px;
+}
+
+.selected-attachments button:hover {
+  color: var(--danger);
+  background: var(--danger-surface);
+  border-color: var(--danger);
+}
+
+.composer .attachment-help {
+  margin: 0 0 8px;
+  color: var(--text-muted);
+  font-size: 0.76rem;
+}
+
 .composer-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
@@ -554,6 +648,7 @@ textarea {
 
 .primary-button,
 .icon-button,
+.attachment-button,
 .voice-button {
   display: inline-flex;
   align-items: center;
@@ -590,12 +685,14 @@ textarea {
 
 .primary-button svg,
 .icon-button svg,
+.attachment-button svg,
 .voice-button svg {
   transition: transform var(--motion-medium) var(--ease-out);
 }
 
 .primary-button:active,
 .icon-button:active,
+.attachment-button:active,
 .voice-button:active,
 .copy-button:active {
   transform: translateY(0) scale(0.97);
@@ -615,6 +712,7 @@ textarea {
 }
 
 .icon-button:hover,
+.attachment-button:hover,
 .voice-button:hover {
   border-color: color-mix(in srgb, var(--primary) 55%, var(--border));
   box-shadow: 0 7px 18px rgb(26 39 70 / 10%);
@@ -622,16 +720,23 @@ textarea {
 }
 
 .icon-button:hover svg,
+.attachment-button:hover svg,
 .voice-button:hover svg {
   transform: scale(1.1);
 }
 
+.attachment-button,
 .voice-button {
   min-width: 52px;
   padding: 10px 12px;
   color: var(--text);
   background: var(--surface);
   border: 2px solid var(--border);
+}
+
+.attachment-button {
+  gap: 7px;
+  white-space: nowrap;
 }
 
 .voice-button span:not(.recording-time) {
@@ -768,8 +873,8 @@ button:disabled {
   }
 
   .transcript {
-    height: clamp(260px, calc(100dvh - 420px), 480px);
-    min-height: 260px;
+    height: clamp(200px, calc(100dvh - 520px), 480px);
+    min-height: 200px;
   }
 
   .history-picker {
@@ -783,10 +888,21 @@ button:disabled {
   }
 
   .composer-row {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .composer-row textarea,
+  .composer-row .primary-button {
+    grid-column: 1 / -1;
   }
 
   .primary-button {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .attachment-button,
+  .voice-button {
     width: 100%;
   }
 
@@ -825,6 +941,7 @@ button:disabled {
 
   .primary-button,
   .icon-button,
+  .attachment-button,
   .voice-button,
   select,
   textarea,
@@ -838,7 +955,8 @@ button:disabled {
   .brand-mark,
   .message-avatar,
   .empty-state-icon,
-  .voice-note-icon {
+  .voice-note-icon,
+  .attachment-file-icon {
     forced-color-adjust: auto;
     box-shadow: none;
   }

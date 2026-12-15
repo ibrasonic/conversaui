@@ -6,6 +6,12 @@ configuration are trusted, while browser requests and uploaded files are untrust
 ## Protected boundaries
 
 - JSON request shapes, message roles, audio size, and audio MIME types are validated.
+- Local attachment requests enforce body, count, per-file, and combined limits before
+  invoking application code.
+- Attachment MIME types are allowlisted and checked against file signatures; display
+  filenames are stripped of path components and non-printable characters.
+- Attachment bytes are not parsed, rendered, executed, extracted, or permanently
+  stored by ConversaUI.
 - Svelte text bindings escape backend-provided text.
 - Theme customization is restricted to named semantic tokens and rejects CSS
   delimiters.
@@ -19,8 +25,15 @@ Applications must provide authentication, authorization, rate limiting, CSRF and
 origin policy where required, persistence security, malware scanning, model and tool
 safety, secrets management, TLS termination, and deployment hardening.
 
-Remote voice endpoints must configure appropriate CORS and authentication policies.
-ConversaUI does not execute message text, uploaded audio, model output, or tool calls.
+Applications that process attachments must additionally provide parser sandboxing,
+per-user quotas, storage isolation, retention and deletion policies, privacy notices,
+prompt-injection defenses, and disclosure before transferring files to third parties.
+File-signature validation identifies a format; it does not prove that a file is safe.
+
+Remote voice and attachment endpoints must configure appropriate CORS,
+authentication, request limits, and equivalent server-side validation. Browser
+`accept` filters and MIME values are not security controls. ConversaUI does not
+execute message text, uploaded files, model output, or tool calls.
 
 ## Reporting
 

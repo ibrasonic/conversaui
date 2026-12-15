@@ -75,6 +75,84 @@ test("copies each text message without replacing the message announcement", asyn
   );
 });
 
+test("selects, removes, and sends safe attachments with Alt+A", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const attachButton = page.getByRole("button", { name: "Attach files" });
+  await expect(attachButton).toHaveAccessibleDescription(
+    /Keyboard shortcut: Alt plus A\./,
+  );
+
+  const chooserPromise = page.waitForEvent("filechooser");
+  await page.keyboard.press("Alt+A");
+  const chooser = await chooserPromise;
+  await chooser.setFiles([
+    {
+      name: "lesson.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from("Accessible lesson"),
+    },
+    {
+      name: "diagram.png",
+      mimeType: "image/png",
+      buffer: Buffer.from("\x89PNG\r\n\x1a\nimage", "binary"),
+    },
+    {
+      name: "remove.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from("remove me"),
+    },
+  ]);
+
+  const selected = page.getByRole("list", {
+    name: "Selected attachments",
+  });
+  await expect(selected.getByText("lesson.txt")).toBeVisible();
+  await expect(selected.getByText("diagram.png")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Remove attachment: lesson.txt" }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Remove attachment: remove.txt" })
+    .click();
+  await expect(selected.getByText("remove.txt")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Send message" }).click();
+
+  await expect(
+    page.getByText("Received lesson.txt, diagram.png (30 bytes)", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  const sentAttachments = page.getByRole("list", { name: "Attachments" });
+  await expect(sentAttachments.getByText("lesson.txt")).toBeVisible();
+  await expect(sentAttachments.getByText("diagram.png")).toBeVisible();
+  await expect(page.locator('img[src^="blob:"]')).toHaveCount(0);
+
+  const results = await new AxeBuilder({ page }).analyze();
+  expect(results.violations).toEqual([]);
+});
+
+test("rejects unsupported attachments before upload", async ({ page }) => {
+  await page.goto("/");
+  const chooserPromise = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Attach files" }).click();
+  const chooser = await chooserPromise;
+  await chooser.setFiles({
+    name: "unsafe.html",
+    mimeType: "text/html",
+    buffer: Buffer.from("<script>alert('unsafe')</script>"),
+  });
+
+  await expect(page.getByRole("alert")).toContainText(
+    "unsafe.html is not a supported attachment type.",
+  );
+  await expect(
+    page.getByRole("list", { name: "Selected attachments" }),
+  ).toHaveCount(0);
+});
+
 test("sends and displays a voice note with a keyboard shortcut", async ({
   page,
 }) => {

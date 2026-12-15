@@ -6,7 +6,7 @@ ConversaUI is a backend-independent UI layer for conversational AI. Bring a norm
 function, async function, generator, async generator, or remote backend and get a
 polished web interface without adopting a specific agent framework.
 
-> **Project status:** 1.0 stable. Public APIs follow semantic versioning and the
+> **Project status:** 1.x stable. Public APIs follow semantic versioning and the
 > compatibility policy in [COMPATIBILITY.md](docs/COMPATIBILITY.md).
 
 ## Quick start
@@ -103,6 +103,55 @@ def reply(message, history):
 the optional transcript gives later backend calls meaningful conversation history.
 Voice notes use accessible native playback controls and do not show text-copy buttons.
 
+## Attachments
+
+Attachments are opt-in. ConversaUI provides an accessible file picker, selected-file
+cards, removal controls, upload states, and a bounded multipart endpoint. It passes
+validated bytes to your backend without parsing, rendering, storing, or executing
+file contents.
+
+```python
+import conversaui as ui
+
+def handle_attachments(message, attachments, history):
+    results = [
+        my_document_backend.process(
+            attachment.content,
+            content_type=attachment.content_type,
+            filename=attachment.filename,
+        )
+        for attachment in attachments
+    ]
+    return my_agent.run(message, documents=results, history=history)
+
+ui.Chat(
+    reply,
+    attachments=ui.AttachmentInput(
+        handler=handle_attachments,
+        max_files=3,
+        max_file_size=10 * 1024 * 1024,
+        max_total_size=20 * 1024 * 1024,
+        mime_types=("image/png", "image/jpeg", "application/pdf", "text/plain"),
+    ),
+).launch()
+```
+
+`AttachmentUpload` provides immutable `content`, `content_type`, `filename`, and
+`size` values. Local attachment endpoints enforce the configured file count,
+per-file size, combined size, MIME allowlist, safe display filenames, and content
+signatures. The built-in validated types are PNG, JPEG, PDF, and UTF-8 plain text.
+Archives, HTML, SVG, executables, and Office documents are rejected.
+
+Use `AttachmentInput(endpoint="https://api.example.com/attachments")` for a remote
+backend. The endpoint receives multipart fields named `message`, `history`, and one
+or more `attachments`, and returns the normal Server-Sent Event stream. Remote
+backends must independently enforce all limits and validation.
+
+ConversaUI does not provide malware scanning, document parsing, authorization,
+per-user quotas, permanent storage, retention policies, or prompt-injection
+protection. Treat every attachment as untrusted data and perform those controls in
+the application before sending content to a model or external service.
+
 Copy buttons appear on every text message by default. Hide them with:
 
 ```python
@@ -121,6 +170,7 @@ shortcuts = ui.Shortcuts(
     focus_history="Alt+1",
     focus_messages="Alt+2",
     focus_composer="Alt+E",
+    open_attachments="Alt+A",
     toggle_recording="Alt+R",
     toggle_sounds="Alt+M",
     copy_last_message="Control+Shift+C",
@@ -191,6 +241,7 @@ and data processing.
 | Chat layout and input | Models and agent logic |
 | Streaming display | Token generation |
 | Audio recording and upload | Transcription |
+| Bounded attachment selection and upload | Malware scanning and document parsing |
 | Accessible audio playback | Speech generation |
 | Conversation-history presentation | Authentication and persistence |
 

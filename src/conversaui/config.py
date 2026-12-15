@@ -153,6 +153,11 @@ class Labels:
     recording: str = "Recording"
     sending_voice_note: str = "Sending voice note"
     voice_note: str = "Voice note"
+    attach_files: str = "Attach files"
+    remove_attachment: str = "Remove attachment"
+    selected_attachments: str = "Selected attachments"
+    sending_attachments: str = "Sending attachments"
+    attachments: str = "Attachments"
     mute_sounds: str = "Mute sounds"
     enable_sounds: str = "Enable sounds"
     copy_message: str = "Copy message"
@@ -179,6 +184,7 @@ class Shortcuts:
     focus_history: str | None = "Alt+1"
     focus_messages: str | None = "Alt+2"
     focus_composer: str | None = "Alt+E"
+    open_attachments: str | None = "Alt+A"
     toggle_recording: str | None = None
     toggle_sounds: str | None = None
     copy_last_message: str | None = None

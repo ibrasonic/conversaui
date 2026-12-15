@@ -8,23 +8,28 @@
     CircleCheck,
     CircleStop,
     Copy,
+    FileText,
     History,
+    Image,
     LoaderCircle,
     MessageSquareText,
     MessagesSquare,
     Mic,
     Palette,
+    Paperclip,
     Send,
     Square,
     TriangleAlert,
     UserRound,
     Volume2,
     VolumeX,
+    X,
   } from "@lucide/svelte";
 
   import {
     getConfig,
     getConversations,
+    streamAttachments,
     streamChat,
     streamVoiceNote,
   } from "./lib/api";
@@ -49,6 +54,7 @@
     logo: null,
     sounds: {},
     voice: { enabled: false },
+    attachments: { enabled: false },
     conversationHistory: { enabled: false },
     labels: {
       conversation: "Conversation",
@@ -66,6 +72,11 @@
       recording: "Recording",
       sendingVoiceNote: "Sending voice note",
       voiceNote: "Voice note",
+      attachFiles: "Attach files",
+      removeAttachment: "Remove attachment",
+      selectedAttachments: "Selected attachments",
+      sendingAttachments: "Sending attachments",
+      attachments: "Attachments",
       muteSounds: "Mute sounds",
       enableSounds: "Enable sounds",
       copyMessage: "Copy message",
@@ -80,6 +91,7 @@
       focusHistory: "Alt+1",
       focusMessages: "Alt+2",
       focusComposer: "Alt+E",
+      openAttachments: "Alt+A",
       toggleRecording: null,
       toggleSounds: null,
       copyLastMessage: null,
@@ -102,8 +114,10 @@
   let muted = $state(false);
   let recording = $state(false);
   let recordingSeconds = $state(0);
+  let selectedAttachments = $state<File[]>([]);
   let copiedMessageId = $state<string>();
   let composer = $state<HTMLTextAreaElement>();
+  let attachmentPicker = $state<HTMLInputElement>();
   let historySelect = $state<HTMLSelectElement>();
   let transcript = $state<HTMLElement>();
   let controller = $state<AbortController>();
@@ -139,25 +153,60 @@
 
   async function submit(): Promise<void> {
     const text = draft.trim();
-    if (!text || generating) return;
+    const attachments = [...selectedAttachments];
+    if ((!text && !attachments.length) || generating) return;
 
-    const history = messages.map(({ role, content }) => ({ role, content }));
-    messages.push({
+    const history = historyMessages();
+    const userMessage: ChatMessage = {
       id: crypto.randomUUID(),
       role: "user",
       content: text,
       kind: "text",
-    });
+      attachments: attachments.map((file) => ({
+        name: file.name,
+        size: file.size,
+        contentType: file.type,
+      })),
+      delivery: attachments.length ? "sending" : "sent",
+    };
+    messages.push(userMessage);
     activeMessageIndex = messages.length - 1;
-    announceMessage(`${config.labels.userName}: ${text}`);
+    announceMessage(
+      `${config.labels.userName}: ${messageAccessibleContent(userMessage)}`,
+    );
     draft = "";
+    selectedAttachments = [];
+    if (attachmentPicker) attachmentPicker.value = "";
     sounds?.play("sent");
     await focusComposer();
-    await receiveResponse(
-      (signal, onEvent) => streamChat(text, history, signal, onEvent),
+    const succeeded = await receiveResponse(
+      (signal, onEvent) =>
+        attachments.length
+          ? streamAttachments(
+              config.attachments.endpoint!,
+              text,
+              attachments,
+              history,
+              signal,
+              onEvent,
+            )
+          : streamChat(text, history, signal, onEvent),
       isNearBottom(),
-      "Assistant is responding.",
+      attachments.length
+        ? config.labels.sendingAttachments
+        : "Assistant is responding.",
     );
+    if (attachments.length) {
+      const messageIndex = messages.findIndex(
+        (message) => message.id === userMessage.id,
+      );
+      if (messageIndex >= 0) {
+        messages[messageIndex] = {
+          ...messages[messageIndex]!,
+          delivery: succeeded ? "sent" : "error",
+        };
+      }
+    }
   }
 
   async function receiveResponse(
@@ -296,7 +345,7 @@
       const blob = await voiceRecorder.stop();
       const audioUrl = URL.createObjectURL(blob);
       voiceUrls.add(audioUrl);
-      const history = messages.map(({ role, content }) => ({ role, content }));
+      const history = historyMessages();
       const voiceMessage: ChatMessage = {
         id: crypto.randomUUID(),
         role: "user",
@@ -352,6 +401,125 @@
     }
   }
 
+  function chooseAttachments(event: Event): void {
+    const input = event.currentTarget as HTMLInputElement;
+    const incoming = Array.from(input.files ?? []);
+    input.value = "";
+    if (!incoming.length) return;
+
+    const maxFiles = config.attachments.maxFiles ?? 1;
+    const maxFileSize = config.attachments.maxFileSize ?? 0;
+    const maxTotalSize = config.attachments.maxTotalSize ?? 0;
+    const allowedTypes = new Set(config.attachments.mimeTypes ?? []);
+    const uniqueFiles = incoming.filter(
+      (file) =>
+        !selectedAttachments.some(
+          (selected) =>
+            selected.name === file.name &&
+            selected.size === file.size &&
+            selected.lastModified === file.lastModified,
+        ),
+    );
+    const nextFiles = [...selectedAttachments, ...uniqueFiles];
+
+    if (nextFiles.length > maxFiles) {
+      errorMessage = `You can attach up to ${maxFiles} files.`;
+      status = errorMessage;
+      return;
+    }
+    const oversized = nextFiles.find((file) => file.size > maxFileSize);
+    if (oversized) {
+      errorMessage = `${oversized.name} exceeds the ${formatFileSize(maxFileSize)} file limit.`;
+      status = errorMessage;
+      return;
+    }
+    const unsupported = nextFiles.find(
+      (file) => !allowedTypes.has(file.type.toLowerCase()),
+    );
+    if (unsupported) {
+      errorMessage = `${unsupported.name} is not a supported attachment type.`;
+      status = errorMessage;
+      return;
+    }
+    const totalSize = nextFiles.reduce((total, file) => total + file.size, 0);
+    if (totalSize > maxTotalSize) {
+      errorMessage = `Selected attachments exceed the ${formatFileSize(maxTotalSize)} combined limit.`;
+      status = errorMessage;
+      return;
+    }
+
+    selectedAttachments = nextFiles;
+    errorMessage = "";
+    status = `${selectedAttachments.length} ${
+      selectedAttachments.length === 1 ? "attachment" : "attachments"
+    } selected.`;
+  }
+
+  function removeAttachment(index: number): void {
+    selectedAttachments = selectedAttachments.filter(
+      (_, itemIndex) => itemIndex !== index,
+    );
+    status = selectedAttachments.length
+      ? `${selectedAttachments.length} attachments selected.`
+      : "Attachments cleared.";
+    void focusComposer();
+  }
+
+  function historyMessages() {
+    return messages.map((message) => ({
+      role: message.role,
+      content: messageHistoryContent(message),
+    }));
+  }
+
+  function messageHistoryContent(message: ChatMessage): string {
+    const attachmentNames = message.attachments?.map(({ name }) => name) ?? [];
+    return [
+      message.content,
+      attachmentNames.length
+        ? `${config.labels.attachments}: ${attachmentNames.join(", ")}`
+        : "",
+    ]
+      .filter(Boolean)
+      .join("\n\n");
+  }
+
+  function messageAccessibleContent(message: ChatMessage): string {
+    return messageHistoryContent(message).replace(/\n+/g, " ");
+  }
+
+  function formatFileSize(bytes: number): string {
+    if (bytes < 1024) return `${bytes} bytes`;
+    const units = ["KB", "MB", "GB"];
+    let value = bytes / 1024;
+    let unit = units[0]!;
+    for (const candidate of units.slice(1)) {
+      if (value < 1024) break;
+      value /= 1024;
+      unit = candidate;
+    }
+    return `${value >= 10 ? value.toFixed(0) : value.toFixed(1)} ${unit}`;
+  }
+
+  function attachmentTypeLabel(contentType: string): string {
+    if (contentType === "application/pdf") return "PDF";
+    if (contentType === "text/plain") return "Text";
+    if (contentType.startsWith("image/")) return "Image";
+    return "File";
+  }
+
+  function attachmentHelp(): string {
+    const types = (config.attachments.mimeTypes ?? [])
+      .map(attachmentTypeLabel)
+      .filter((value, index, values) => values.indexOf(value) === index)
+      .join(", ");
+    return `Up to ${config.attachments.maxFiles} files, ${formatFileSize(
+      config.attachments.maxFileSize ?? 0,
+    )} each and ${formatFileSize(
+      config.attachments.maxTotalSize ?? 0,
+    )} total. ${types}.`;
+  }
+
   function keydown(event: KeyboardEvent): void {
     if (
       !event.isComposing &&
@@ -380,6 +548,14 @@
     } else if (matchesShortcut(event, config.shortcuts.focusComposer)) {
       event.preventDefault();
       void focusComposer();
+    } else if (
+      config.attachments.enabled &&
+      !generating &&
+      !recording &&
+      matchesShortcut(event, config.shortcuts.openAttachments)
+    ) {
+      event.preventDefault();
+      attachmentPicker?.click();
     } else if (matchesShortcut(event, config.shortcuts.toggleRecording)) {
       event.preventDefault();
       void (recording ? stopRecording() : startRecording());
@@ -660,7 +836,7 @@
 
         {#each messages as message, index (message.id)}
           <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (Roving focus is required while nested controls remain independently operable.) -->
-          <article
+          <div
             class:message-user={message.role === "user"}
             class="message"
             role="listitem"
@@ -668,7 +844,7 @@
             data-message-index={index}
             aria-label={`${
               message.role === "user" ? config.labels.userName : config.title
-            }: ${message.content}`}
+            }: ${messageAccessibleContent(message)}`}
             onfocus={() => {
               activeMessageIndex = index;
             }}
@@ -689,7 +865,7 @@
                     : config.title}
                 </h2>
               </div>
-              {#if config.showCopyButton && message.kind !== "voice"}
+              {#if config.showCopyButton && message.kind !== "voice" && message.content}
                 <button
                   class="copy-button"
                   type="button"
@@ -746,10 +922,54 @@
                   </span>
                 {/if}
               </div>
-            {:else}
+            {:else if message.content}
               <p>{message.content}</p>
             {/if}
-          </article>
+            {#if message.attachments?.length}
+              <ul
+                class="message-attachments"
+                aria-label={config.labels.attachments}
+              >
+                {#each message.attachments as attachment}
+                  <li>
+                    <span class="attachment-file-icon" aria-hidden="true">
+                      {#if attachment.contentType.startsWith("image/")}
+                        <Image size={18} strokeWidth={2.2} />
+                      {:else}
+                        <FileText size={18} strokeWidth={2.2} />
+                      {/if}
+                    </span>
+                    <span class="attachment-file-details">
+                      <strong>{attachment.name}</strong>
+                      <span>
+                        {attachmentTypeLabel(attachment.contentType)} ·
+                        {formatFileSize(attachment.size)}
+                      </span>
+                    </span>
+                  </li>
+                {/each}
+              </ul>
+              <span
+                class:delivery-error={message.delivery === "error"}
+                class="attachment-delivery delivery-status"
+              >
+                {#if message.delivery === "sending"}
+                  <LoaderCircle
+                    class="status-spinner"
+                    aria-hidden="true"
+                    size={14}
+                  />
+                  {config.labels.sendingAttachments}
+                {:else if message.delivery === "error"}
+                  <TriangleAlert aria-hidden="true" size={14} />
+                  Failed to send
+                {:else}
+                  <CircleCheck aria-hidden="true" size={14} />
+                  Sent
+                {/if}
+              </span>
+            {/if}
+          </div>
         {/each}
 
         {#if streamingText}
@@ -788,6 +1008,52 @@
         <MessageSquareText aria-hidden="true" size={18} />
         {config.labels.message}
       </label>
+      {#if config.attachments.enabled}
+        <input
+          hidden
+          bind:this={attachmentPicker}
+          type="file"
+          multiple
+          accept={(config.attachments.mimeTypes ?? []).join(",")}
+          onchange={chooseAttachments}
+        />
+        {#if selectedAttachments.length}
+          <ul
+            class="selected-attachments"
+            aria-label={config.labels.selectedAttachments}
+          >
+            {#each selectedAttachments as attachment, index (`${attachment.name}-${attachment.size}-${attachment.lastModified}`)}
+              <li>
+                <span class="attachment-file-icon" aria-hidden="true">
+                  {#if attachment.type.startsWith("image/")}
+                    <Image size={18} strokeWidth={2.2} />
+                  {:else}
+                    <FileText size={18} strokeWidth={2.2} />
+                  {/if}
+                </span>
+                <span class="attachment-file-details">
+                  <strong>{attachment.name}</strong>
+                  <span>
+                    {attachmentTypeLabel(attachment.type)} ·
+                    {formatFileSize(attachment.size)}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  aria-label={`${config.labels.removeAttachment}: ${attachment.name}`}
+                  title={`${config.labels.removeAttachment}: ${attachment.name}`}
+                  onclick={() => removeAttachment(index)}
+                >
+                  <X aria-hidden="true" size={17} strokeWidth={2.5} />
+                </button>
+              </li>
+            {/each}
+          </ul>
+        {/if}
+        <p class="attachment-help" id="attachment-help">
+          {attachmentHelp()}
+        </p>
+      {/if}
       <div class="composer-row">
         <textarea
           id="message"
@@ -799,6 +1065,23 @@
           aria-describedby={describeShortcut(config.shortcuts.focusComposer)
             ? "composer-help composer-shortcut-help"
             : "composer-help"}></textarea>
+
+        {#if config.attachments.enabled}
+          <button
+            class="attachment-button"
+            type="button"
+            disabled={generating || recording}
+            aria-describedby={`attachment-help${
+              describeShortcut(config.shortcuts.openAttachments)
+                ? " attachment-shortcut-help"
+                : ""
+            }`}
+            onclick={() => attachmentPicker?.click()}
+          >
+            <Paperclip aria-hidden="true" size={19} strokeWidth={2.3} />
+            <span>{config.labels.attachFiles}</span>
+          </button>
+        {/if}
 
         {#if config.voice.enabled}
           {#if recording}
@@ -854,6 +1137,8 @@
           <button
             class="primary-button"
             type="submit"
+            disabled={generating ||
+              (!draft.trim() && !selectedAttachments.length)}
             aria-describedby={describeShortcut(config.shortcuts.sendMessage)
               ? "send-shortcut-help"
               : undefined}
@@ -880,6 +1165,13 @@
       {#if describeShortcut(config.shortcuts.focusComposer)}
         <span id="composer-shortcut-help">
           Keyboard shortcut: {describeShortcut(config.shortcuts.focusComposer)}.
+        </span>
+      {/if}
+      {#if describeShortcut(config.shortcuts.openAttachments)}
+        <span id="attachment-shortcut-help">
+          Keyboard shortcut: {describeShortcut(
+            config.shortcuts.openAttachments,
+          )}.
         </span>
       {/if}
       {#if describeShortcut(config.shortcuts.toggleRecording)}

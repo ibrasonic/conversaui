@@ -3,6 +3,26 @@
 All notable changes to ConversaUI are documented here. The project follows
 [Semantic Versioning](https://semver.org/).
 
+## 1.1.0 — 2026-12-15
+
+### Added
+
+- Optional `AttachmentInput` and immutable `AttachmentUpload` APIs.
+- Accessible `Alt+A` attachment picker, selected-file cards, removal controls,
+  delivery states, responsive layout, and attachment-only messages.
+- Local and remote multipart attachment handler contracts using the existing
+  Server-Sent Event response stream.
+- PNG, JPEG, PDF, and UTF-8 text allowlists with content-signature validation.
+- Configurable file count, per-file size, combined size, and bounded request limits.
+
+### Security
+
+- Uploaded filenames are reduced to safe display names and are never used as paths.
+- Uploaded contents are not parsed, rendered, executed, extracted, or permanently
+  stored by ConversaUI.
+- Unsupported, empty, oversized, malformed, and type-mismatched files are rejected
+  before application handlers run.
+
 ## 1.0.2 — 2026-12-15
 
 ### Fixed

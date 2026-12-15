@@ -1,4 +1,5 @@
 from conversaui.app import Chat
+from conversaui.attachments import AttachmentInput, AttachmentUpload
 from conversaui.config import (
     AudioUpload,
     Conversation,
@@ -14,6 +15,8 @@ from conversaui.protocol import Event, EventType, Message
 from conversaui.theme import Theme
 
 __all__ = [
+    "AttachmentInput",
+    "AttachmentUpload",
     "AudioUpload",
     "Chat",
     "Conversation",
@@ -29,5 +32,5 @@ __all__ = [
     "VoiceInput",
     "VoiceNote",
 ]
-__version__ = "1.0.2"
+__version__ = "1.1.0"
 

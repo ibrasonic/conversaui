@@ -19,6 +19,7 @@ from uuid import uuid4
 from starlette.applications import Starlette
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
+from starlette.exceptions import HTTPException
 from starlette.formparsers import MultiPartException
 from starlette.requests import Request
 from starlette.responses import (
@@ -30,7 +31,14 @@ from starlette.responses import (
 )
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
+from starlette.types import Message as ASGIMessage
 
+from conversaui.attachments import (
+    AttachmentInput,
+    AttachmentUpload,
+    sanitize_attachment_filename,
+    validate_attachment_content,
+)
 from conversaui.config import (
     AudioUpload,
     Conversation,
@@ -57,6 +65,14 @@ DEFAULT_SOUNDS_DIR = Path(__file__).parent / "default_sounds"
 MAX_GENERATED_AUDIO_ASSETS = 100
 
 
+class RequestTooLargeError(Exception):
+    pass
+
+
+class InvalidContentLengthError(Exception):
+    pass
+
+
 class Chat:
     def __init__(
         self,
@@ -68,6 +84,7 @@ class Chat:
         logo: str | Path | None = None,
         sounds: Sounds | dict[str, str | Path | Sound] | None = None,
         voice: VoiceInput | None = None,
+        attachments: AttachmentInput | None = None,
         conversation_history: ConversationHistory | None = None,
         labels: Labels | None = None,
         show_theme_picker: bool = True,
@@ -81,6 +98,7 @@ class Chat:
         self.logo = Path(logo).resolve() if logo else None
         self.sounds = _resolve_sounds(sounds)
         self.voice = voice
+        self.attachments = attachments
         self.conversation_history = conversation_history
         self.labels = labels or Labels()
         self.show_theme_picker = show_theme_picker
@@ -111,6 +129,7 @@ class Chat:
             Route("/api/conversations", self._conversations, methods=["GET"]),
             Route("/api/chat", self._chat, methods=["POST"]),
             Route("/api/audio", self._audio, methods=["POST"]),
+            Route("/api/attachments", self._attachments, methods=["POST"]),
             Route(
                 "/api/audio-output/{asset_id:str}",
                 self._audio_output,
@@ -148,6 +167,18 @@ class Chat:
                         "mimeTypes": self.voice.mime_types,
                     }
                     if self.voice
+                    else {"enabled": False}
+                ),
+                "attachments": (
+                    {
+                        "enabled": True,
+                        "endpoint": self.attachments.browser_endpoint,
+                        "maxFiles": self.attachments.max_files,
+                        "maxFileSize": self.attachments.max_file_size,
+                        "maxTotalSize": self.attachments.max_total_size,
+                        "mimeTypes": self.attachments.mime_types,
+                    }
+                    if self.attachments
                     else {"enabled": False}
                 ),
                 "conversationHistory": {
@@ -280,6 +311,8 @@ class Chat:
                 )
         except MultiPartException as error:
             return JSONResponse({"error": str(error)}, status_code=413)
+        except HTTPException as error:
+            return JSONResponse({"error": str(error.detail)}, status_code=413)
 
         if not upload.content:
             return JSONResponse({"error": "Voice note is empty."}, status_code=422)
@@ -319,6 +352,177 @@ class Chat:
                 yield self._response_event(run_id, part)
         except Exception as error:
             logger.exception("ConversaUI voice-note handler failed")
+            yield Event(EventType.RUN_ERROR, run_id, {"message": str(error)}).to_sse()
+            return
+        yield Event(EventType.RUN_FINISHED, run_id, {}).to_sse()
+
+    async def _attachments(
+        self,
+        request: Request,
+    ) -> JSONResponse | StreamingResponse:
+        attachment_input = self.attachments
+        if not attachment_input or not attachment_input.handler:
+            return JSONResponse(
+                {"error": "No local attachment backend is configured."},
+                status_code=404,
+            )
+
+        request_limit = attachment_input.max_total_size + 256 * 1024
+        try:
+            buffered_request = await _buffer_request(request, request_limit)
+            async with buffered_request.form(
+                max_files=attachment_input.max_files,
+                max_fields=2,
+                max_part_size=attachment_input.max_file_size,
+            ) as form:
+                message = form.get("message", "")
+                history_json = form.get("history", "[]")
+                files = form.getlist("attachments")
+                if not isinstance(message, str):
+                    return JSONResponse(
+                        {"error": "Multipart field `message` must contain text."},
+                        status_code=422,
+                    )
+                if not isinstance(history_json, str):
+                    return JSONResponse(
+                        {"error": "Multipart field `history` must contain JSON text."},
+                        status_code=422,
+                    )
+                upload_files: list[UploadFile] = []
+                for item in files:
+                    if not isinstance(item, UploadFile):
+                        return JSONResponse(
+                            {
+                                "error": (
+                                    "Multipart field `attachments` must contain only "
+                                    "files."
+                                )
+                            },
+                            status_code=422,
+                        )
+                    upload_files.append(item)
+                if not upload_files:
+                    return JSONResponse(
+                        {
+                            "error": (
+                                "Multipart field `attachments` must contain at least "
+                                "one file."
+                            )
+                        },
+                        status_code=422,
+                    )
+
+                uploads: list[AttachmentUpload] = []
+                total_size = 0
+                for item in upload_files:
+                    content = await item.read(attachment_input.max_file_size + 1)
+                    content_type = (
+                        item.content_type or "application/octet-stream"
+                    ).split(";", 1)[0].strip().lower()
+                    filename = sanitize_attachment_filename(item.filename)
+
+                    if not content:
+                        return JSONResponse(
+                            {"error": f"Attachment {filename!r} is empty."},
+                            status_code=422,
+                        )
+                    if len(content) > attachment_input.max_file_size:
+                        return JSONResponse(
+                            {
+                                "error": (
+                                    f"Attachment {filename!r} exceeds "
+                                    f"{attachment_input.max_file_size} bytes."
+                                )
+                            },
+                            status_code=413,
+                        )
+                    if content_type not in attachment_input.mime_types:
+                        return JSONResponse(
+                            {
+                                "error": (
+                                    f"Unsupported attachment MIME type: {content_type}."
+                                )
+                            },
+                            status_code=415,
+                        )
+                    if not validate_attachment_content(content, content_type):
+                        return JSONResponse(
+                            {
+                                "error": (
+                                    f"Attachment {filename!r} content does not match "
+                                    f"its declared MIME type {content_type}."
+                                )
+                            },
+                            status_code=415,
+                        )
+
+                    total_size += len(content)
+                    if total_size > attachment_input.max_total_size:
+                        return JSONResponse(
+                            {
+                                "error": (
+                                    "Combined attachments exceed "
+                                    f"{attachment_input.max_total_size} bytes."
+                                )
+                            },
+                            status_code=413,
+                        )
+                    uploads.append(
+                        AttachmentUpload(
+                            content=content,
+                            content_type=content_type,
+                            filename=filename,
+                        )
+                    )
+        except RequestTooLargeError:
+            return JSONResponse(
+                {"error": f"Attachment request exceeds {request_limit} bytes."},
+                status_code=413,
+            )
+        except InvalidContentLengthError:
+            return JSONResponse(
+                {"error": "Attachment Content-Length must be an integer."},
+                status_code=400,
+            )
+        except MultiPartException as error:
+            return JSONResponse({"error": str(error)}, status_code=413)
+        except HTTPException as error:
+            return JSONResponse({"error": str(error.detail)}, status_code=413)
+
+        try:
+            history = _parse_history(json.loads(history_json))
+        except (json.JSONDecodeError, ValueError) as error:
+            return JSONResponse(
+                {"error": f"Invalid attachment history: {error}"},
+                status_code=422,
+            )
+
+        return StreamingResponse(
+            self._attachment_events(message.strip(), uploads, history),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
+
+    async def _attachment_events(
+        self,
+        message: str,
+        uploads: Sequence[AttachmentUpload],
+        history: Sequence[Message],
+    ) -> AsyncIterator[str]:
+        run_id = str(uuid4())
+        yield Event(
+            EventType.RUN_STARTED,
+            run_id,
+            {"input": "attachments", "fileCount": len(uploads)},
+        ).to_sse()
+        try:
+            handler = self.attachments.handler if self.attachments else None
+            if handler is None:
+                raise RuntimeError("No attachment backend is configured.")
+            async for part in iterate_handler(handler, message, uploads, history):
+                yield self._response_event(run_id, part)
+        except Exception as error:
+            logger.exception("ConversaUI attachment handler failed")
             yield Event(EventType.RUN_ERROR, run_id, {"message": str(error)}).to_sse()
             return
         yield Event(EventType.RUN_FINISHED, run_id, {}).to_sse()
@@ -442,6 +646,38 @@ def _parse_history(value: object) -> list[Message]:
             )
         history.append(Message(role=role, content=content))
     return history
+
+
+async def _buffer_request(request: Request, max_bytes: int) -> Request:
+    content_length = request.headers.get("content-length")
+    if content_length:
+        try:
+            declared_length = int(content_length)
+        except ValueError as error:
+            raise InvalidContentLengthError from error
+        if declared_length > max_bytes:
+            raise RequestTooLargeError
+
+    body = bytearray()
+    async for chunk in request.stream():
+        body.extend(chunk)
+        if len(body) > max_bytes:
+            raise RequestTooLargeError
+
+    sent = False
+
+    async def receive() -> ASGIMessage:
+        nonlocal sent
+        if sent:
+            return {"type": "http.request", "body": b"", "more_body": False}
+        sent = True
+        return {
+            "type": "http.request",
+            "body": bytes(body),
+            "more_body": False,
+        }
+
+    return Request(request.scope, receive)
 
 
 def _resolve_sounds(

@@ -51,6 +51,7 @@ def test_config() -> None:
     assert response.json()["themeTokens"] == {}
     assert response.json()["showCopyButton"] is True
     assert response.json()["voice"] == {"enabled": False}
+    assert response.json()["attachments"] == {"enabled": False}
     assert response.json()["conversationHistory"] == {"enabled": False}
 
 
@@ -394,6 +395,7 @@ def test_shortcuts_are_sent_to_browser() -> None:
     assert response.json()["shortcuts"]["focusComposer"] == "Alt+I"
     assert response.json()["shortcuts"]["focusHistory"] == "Alt+1"
     assert response.json()["shortcuts"]["focusMessages"] == "Alt+2"
+    assert response.json()["shortcuts"]["openAttachments"] == "Alt+A"
     assert response.json()["shortcuts"]["toggleRecording"] == "Alt+R"
     assert response.json()["shortcuts"]["copyLastMessage"] == "Control+Shift+C"
 

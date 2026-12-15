@@ -66,6 +66,30 @@ export async function streamVoiceNote(
   await consumeEventStream(response, onEvent);
 }
 
+export async function streamAttachments(
+  endpoint: string,
+  message: string,
+  attachments: File[],
+  history: HistoryMessage[],
+  signal: AbortSignal,
+  onEvent: (event: StreamEvent) => void,
+): Promise<void> {
+  const form = new FormData();
+  form.append("message", message);
+  form.append("history", JSON.stringify(history));
+  for (const attachment of attachments) {
+    form.append("attachments", attachment, attachment.name);
+  }
+
+  const response = await fetch(endpoint, {
+    method: "POST",
+    headers: { Accept: "text/event-stream" },
+    body: form,
+    signal,
+  });
+  await consumeEventStream(response, onEvent);
+}
+
 async function consumeEventStream(
   response: Response,
   onEvent: (event: StreamEvent) => void,

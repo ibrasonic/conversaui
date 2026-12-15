@@ -11,3 +11,6 @@ bindings. Applications remain responsible for authentication, authorization,
 rate-limiting, persistence, model safety, uploaded-content inspection, and deployment
 security. See [THREAT_MODEL.md](docs/THREAT_MODEL.md).
 
+Attachment limits, MIME allowlists, and file-signature checks reduce the upload
+attack surface but do not replace malware scanning or sandboxed document parsers.
+

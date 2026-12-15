@@ -24,6 +24,10 @@ guarantee that applications remain conformant after custom content or styling.
 - Motion respects `prefers-reduced-motion`.
 - Audio never communicates information without a visual equivalent.
 - Voice recording exposes named start and stop controls and recording duration.
+- Optional attachments expose a named `Alt+A` picker, visible type and size
+  metadata, individually named removal controls, and text delivery states.
+- Uploaded file contents are never used as the only accessible name or rendered as
+  active document previews.
 - Copy controls are keyboard accessible and preserve composer focus.
 - Failures use visible alert semantics rather than mixing operational updates into
   message announcements.
