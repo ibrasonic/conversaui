@@ -9,6 +9,10 @@ from conversaui.protocol import Message
 DEFAULT_ATTACHMENT_MIME_TYPES = (
     "image/png",
     "image/jpeg",
+    "image/gif",
+    "image/webp",
+    "video/mp4",
+    "video/webm",
     "application/pdf",
     "text/plain",
 )
@@ -91,6 +95,18 @@ def validate_attachment_content(content: bytes, content_type: str) -> bool:
         return content.startswith(b"\x89PNG\r\n\x1a\n")
     if content_type == "image/jpeg":
         return content.startswith(b"\xff\xd8\xff")
+    if content_type == "image/gif":
+        return content.startswith((b"GIF87a", b"GIF89a"))
+    if content_type == "image/webp":
+        return (
+            len(content) >= 12
+            and content.startswith(b"RIFF")
+            and content[8:12] == b"WEBP"
+        )
+    if content_type == "video/mp4":
+        return len(content) >= 12 and content[4:8] == b"ftyp"
+    if content_type == "video/webm":
+        return content.startswith(b"\x1a\x45\xdf\xa3")
     if content_type == "application/pdf":
         return b"%PDF-" in content[:1024]
     if content_type == "text/plain":

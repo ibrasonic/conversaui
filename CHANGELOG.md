@@ -3,6 +3,44 @@
 All notable changes to ConversaUI are documented here. The project follows
 [Semantic Versioning](https://semver.org/).
 
+## 1.3.0 — 2026-12-18
+
+### Added
+
+- Added sanitized provider-Markdown rendering with safe clickable HTTP, HTTPS, and
+  email links.
+- Added local link cards and click-to-load privacy-enhanced YouTube previews.
+- Added immutable `ChatFile` assistant responses with bounded temporary delivery,
+  explicit downloads, and safe image/video previews.
+- Added full-screen accessible image and video viewing with focus management,
+  Escape-to-close, play/pause, seeking, and mute keyboard controls.
+- Added configurable `RichContent` policies for Markdown, hyperlinks, link previews,
+  YouTube previews, media previews, downloads, preview limits, and video seek steps.
+- Added configurable per-file, registry-count, and aggregate in-memory limits for
+  temporary assistant files.
+- Added sent-file preview and download actions for the lifetime of the browser page.
+- Added validated GIF, WebP, MP4, and WebM uploads.
+- Added message-level Enter/Space activation for a single media preview or unique
+  hyperlink, with immediate video-control focus and arrow-key seeking.
+- Replaced browser-dependent native video interaction with an accessible custom
+  player, modal background inertness, active focus containment, global viewer
+  shortcuts, and explicit playback, seek, mute, and full-screen controls.
+- Scoped ARIA application mode to the video player so screen readers can pass custom
+  playback shortcuts without placing the entire chat in application mode.
+- Added Up/Down Arrow volume control and Enter-based full-screen toggling to the
+  application-mode video player.
+- Replaced visible file-download links with responsive labelled buttons backed by a
+  same-origin/blob-only URL policy and client-side filename sanitization.
+
+### Security
+
+- Rich text is sanitized with a restrictive element and attribute allowlist.
+- Unsafe link protocols and raw active HTML are removed.
+- Arbitrary websites are not fetched to build link previews.
+- Temporary assistant files use safe display filenames, `nosniff`, and private
+  `no-store` responses.
+- YouTube content is not loaded until the user explicitly activates its preview.
+
 ## 1.2.0 — 2026-12-15
 
 ### Added

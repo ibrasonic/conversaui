@@ -162,10 +162,210 @@ test("selects, removes, and sends safe attachments with Alt+A", async ({
   const sentAttachments = page.getByRole("list", { name: "Attachments" });
   await expect(sentAttachments.getByText("lesson.txt")).toBeVisible();
   await expect(sentAttachments.getByText("diagram.png")).toBeVisible();
-  await expect(page.locator('img[src^="blob:"]')).toHaveCount(0);
+  const imagePreview = page.getByRole("button", {
+    name: "Preview file: diagram.png",
+  });
+  await expect(imagePreview.first()).toBeVisible();
+  await expect(page.locator('img[src^="blob:"]')).toHaveCount(1);
+  await imagePreview.first().click();
+  await expect(page.getByRole("dialog", { name: "diagram.png" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "diagram.png" })).toHaveCount(
+    0,
+  );
+  await expect(imagePreview.first()).toBeFocused();
+  const sentDownload = page.getByRole("button", {
+    name: "Download file: lesson.txt",
+  });
+  await expect(sentDownload).toBeVisible();
+  const sentDownloadPromise = page.waitForEvent("download");
+  await sentDownload.click();
+  expect((await sentDownloadPromise).suggestedFilename()).toBe("lesson.txt");
 
   const results = await new AxeBuilder({ page }).analyze();
   expect(results.violations).toEqual([]);
+});
+
+test("renders model Markdown as clean accessible content and safe links", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page
+    .getByRole("textbox", { name: "Message" })
+    .fill(
+      "# Course\n\n**Accessible AI**\n\nhttps://example.com\n\nhttps://youtu.be/dQw4w9WgXcQ",
+    );
+  await page.getByRole("button", { name: "Send message" }).click();
+
+  const assistantMessage = page.locator(".message").last();
+  await expect(
+    assistantMessage.getByRole("heading", { name: "Course" }),
+  ).toBeVisible();
+  await expect(assistantMessage.getByText("Accessible AI")).toHaveCount(1);
+  await expect(
+    assistantMessage.getByRole("link", { name: "https://example.com" }),
+  ).toHaveAttribute("rel", "noopener noreferrer");
+  await expect(
+    assistantMessage.getByRole("button", { name: /Load video/ }),
+  ).toBeVisible();
+  await expect(assistantMessage.locator("iframe")).toHaveCount(0);
+
+  await assistantMessage.getByRole("button", { name: /Load video/ }).click();
+  await expect(assistantMessage.locator("iframe")).toHaveAttribute(
+    "src",
+    /youtube-nocookie\.com/,
+  );
+});
+
+test("displays and downloads a temporary assistant file", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("textbox", { name: "Message" }).fill("Send a file");
+  await page.getByRole("button", { name: "Send message" }).click();
+
+  await expect(page.getByText("Assistant note", { exact: true })).toBeVisible();
+  const download = page.getByRole("button", {
+    name: "Download file: assistant-note.txt",
+  });
+  await expect(download).toBeVisible();
+  const downloadPromise = page.waitForEvent("download");
+  await download.click();
+  const file = await downloadPromise;
+  expect(file.suggestedFilename()).toBe("assistant-note.txt");
+  const stream = await file.createReadStream();
+  const chunks: Buffer[] = [];
+  for await (const chunk of stream) chunks.push(Buffer.from(chunk));
+  expect(Buffer.concat(chunks).toString()).toBe("Temporary assistant file");
+});
+
+test("opens a single video from the focused message and focuses its controls", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(document, "fullscreenElement", {
+      configurable: true,
+      writable: true,
+      value: null,
+    });
+    HTMLElement.prototype.requestFullscreen =
+      function requestFullscreen(): Promise<void> {
+        Object.defineProperty(document, "fullscreenElement", {
+          configurable: true,
+          writable: true,
+          value: this,
+        });
+        document.dispatchEvent(new Event("fullscreenchange"));
+        return Promise.resolve();
+      };
+    document.exitFullscreen = function exitFullscreen(): Promise<void> {
+      Object.defineProperty(document, "fullscreenElement", {
+        configurable: true,
+        writable: true,
+        value: null,
+      });
+      document.dispatchEvent(new Event("fullscreenchange"));
+      return Promise.resolve();
+    };
+  });
+  await page.goto("/");
+  const chooserPromise = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Attach files" }).click();
+  const chooser = await chooserPromise;
+  await chooser.setFiles({
+    name: "lesson.webm",
+    mimeType: "video/webm",
+    buffer: Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 0x01, 0x02]),
+  });
+  await page.getByRole("button", { name: "Send message" }).click();
+
+  const sentMessage = page.locator('[data-message-index="0"]');
+  await sentMessage.focus();
+  await expect(sentMessage).toHaveAccessibleName(
+    /Press Enter to preview lesson\.webm\./,
+  );
+  await page.keyboard.press("Enter");
+
+  const dialog = page.getByRole("dialog", { name: "lesson.webm" });
+  await expect(dialog).toBeVisible();
+  await expect(
+    dialog.getByRole("application", { name: "Video player: lesson.webm" }),
+  ).toHaveAccessibleDescription(
+    "Space plays or pauses. Left and Right Arrow seek 5 seconds. Up and Down Arrow change volume. M mutes or unmutes. Enter toggles full screen. Escape closes the viewer.",
+  );
+  const video = dialog.locator("video");
+  const playButton = dialog.getByRole("button", { name: "Play video" });
+  await expect(playButton).toBeFocused();
+  await video.evaluate((element) => {
+    Object.defineProperty(element, "duration", {
+      configurable: true,
+      value: 60,
+    });
+    element.currentTime = 10;
+  });
+  await page.keyboard.press("ArrowRight");
+  await expect
+    .poll(() => video.evaluate((element) => element.currentTime))
+    .toBe(15);
+  await page.keyboard.press("ArrowLeft");
+  await expect
+    .poll(() => video.evaluate((element) => element.currentTime))
+    .toBe(10);
+  await page.keyboard.press("m");
+  await expect(
+    dialog.getByRole("button", { name: "Unmute video" }),
+  ).toBeVisible();
+  await video.evaluate((element) => {
+    element.volume = 0.5;
+  });
+  await page.keyboard.press("ArrowUp");
+  await expect
+    .poll(() => video.evaluate((element) => element.volume))
+    .toBeCloseTo(0.6);
+  await page.keyboard.press("ArrowDown");
+  await expect
+    .poll(() => video.evaluate((element) => element.volume))
+    .toBeCloseTo(0.5);
+  await page.keyboard.press("Enter");
+  await expect(
+    dialog.getByRole("button", { name: "Exit video full screen" }),
+  ).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(
+    dialog.getByRole("button", { name: "Enter video full screen" }),
+  ).toBeVisible();
+  await page.evaluate(() => {
+    const app = document.querySelector<HTMLElement>(".app-shell");
+    app?.setAttribute("tabindex", "-1");
+    app?.focus();
+  });
+  await expect(playButton).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(sentMessage).toBeFocused();
+});
+
+test("opens the only unique link when its message is focused", async ({
+  context,
+  page,
+}) => {
+  await context.route("https://example.com/**", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "text/html",
+      body: "<title>Example destination</title>",
+    });
+  });
+  await page.goto("/");
+  await page
+    .getByRole("textbox", { name: "Message" })
+    .fill("https://example.com/");
+  await page.getByRole("button", { name: "Send message" }).click();
+
+  const sentMessage = page.locator('[data-message-index="0"]');
+  await sentMessage.focus();
+  const popupPromise = page.waitForEvent("popup");
+  await page.keyboard.press("Enter");
+  const popup = await popupPromise;
+  await expect(popup).toHaveURL("https://example.com/");
+  await popup.close();
 });
 
 test("rejects unsupported attachments before upload", async ({ page }) => {

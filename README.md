@@ -150,9 +150,9 @@ ui.Chat(
 ```
 
 `AttachmentUpload` provides immutable `content`, `content_type`, `filename`, and
-`size` values. Local attachment endpoints enforce the configured file count,
-per-file size, combined size, MIME allowlist, safe display filenames, and content
-signatures. The built-in validated types are PNG, JPEG, PDF, and UTF-8 plain text.
+`size` values. Local attachment endpoints enforce the configured file count, per-file size, combined
+size, MIME allowlist, safe display filenames, and content signatures. The built-in
+validated types are PNG, JPEG, GIF, WebP, MP4, WebM, PDF, and UTF-8 plain text.
 Archives, HTML, SVG, executables, and Office documents are rejected.
 
 Use `AttachmentInput(endpoint="https://api.example.com/attachments")` for a remote
@@ -170,6 +170,101 @@ Copy buttons appear on every text message by default. Hide them with:
 ```python
 ui.Chat(reply, show_copy_button=False).launch()
 ```
+
+## Rich text, links, and previews
+
+Text messages render provider Markdown as clean semantic content. Headings, emphasis,
+lists, quotes, tables, links, and code no longer expose their Markdown punctuation.
+Raw HTML is sanitized, unsafe URL protocols are removed, and external links open with
+`noopener noreferrer`.
+
+Plain HTTP and HTTPS URLs are clickable. ConversaUI creates local link cards without
+fetching arbitrary websites. YouTube links offer a privacy-aware preview that loads
+`youtube-nocookie.com` only after the user activates **Load video**.
+
+Configure these behaviors with `RichContent`:
+
+```python
+ui.Chat(
+    reply,
+    rich_content=ui.RichContent(
+        markdown=True,
+        hyperlinks=True,
+        link_previews=True,
+        youtube_previews=True,
+        media_previews=True,
+        downloads=True,
+        max_link_previews=3,
+        video_seek_seconds=5,
+        max_temporary_files=100,
+        max_temporary_file_size=25 * 1024 * 1024,
+        max_temporary_file_bytes=100 * 1024 * 1024,
+    ),
+).launch()
+```
+
+All options are enabled by default. Set `youtube_previews=False` to keep YouTube links
+as ordinary link cards, or `link_previews=False` to render only inline hyperlinks.
+
+## Temporary sent and received files
+
+Sent images and videos remain available for preview and download while the current
+page is open. They use browser object URLs and are never uploaded to a ConversaUI
+storage service. Reloading or closing the page invalidates them unless the application
+implements its own conversation storage.
+
+Handlers can return a temporary assistant file:
+
+```python
+def reply(message, history):
+    report = create_report_bytes(message)
+    return ui.ChatFile(
+        report,
+        filename="report.pdf",
+        content_type="application/pdf",
+        label="Generated report",
+    )
+```
+
+`ChatFile` accepts bytes or an existing local path. Byte content is held in a bounded
+in-memory cache and served with `Cache-Control: private, no-store`. Local paths are
+served directly and are not copied. The file card includes a download action. Safe
+image and video types also include a full-screen preview.
+
+Download actions are real buttons rather than visible hyperlinks. The browser helper
+accepts only current-page `blob:` URLs or same-origin HTTP(S) URLs, sanitizes the
+download filename again, and rejects external, `data:`, and `javascript:` URLs.
+
+`max_temporary_files`, `max_temporary_file_size`, and
+`max_temporary_file_bytes` bound assistant-file delivery. The aggregate byte limit
+counts in-memory byte sources; local paths do not consume the byte cache.
+
+The media viewer:
+
+- opens with Enter or Space when its message contains one previewable media file
+- restores focus to the control that opened it
+- closes with Escape
+- uses a modal dialog that makes the background chat inert
+- actively restores focus if it attempts to leave the viewer
+- scopes ARIA application mode to the custom video player so screen readers pass its
+  shortcut keys without requiring the user to enter focus mode manually
+- provides labelled Play/Pause, rewind, forward, seek, mute, full-screen, download,
+  and close controls
+- uses Space for play/pause, Left/Right Arrow for seeking, Up/Down Arrow for
+  volume, M for mute, Enter to toggle full screen, and Escape to close
+- adapts to mobile, reduced motion, high contrast, and custom themes
+
+Applications remain responsible for producing captions, transcripts, or audio
+descriptions for media that requires them. ConversaUI provides an accessible player
+but cannot generate missing accessibility content.
+
+Assistant file responses are temporary presentation objects, not durable storage.
+Use application-managed storage and authenticated URLs when files must remain
+available after server restart, cache eviction, page reload, or conversation closure.
+
+When keyboard focus is on a message containing exactly one unique hyperlink, Enter or
+Space opens that link. Messages with several different links do not choose one
+arbitrarily; users can Tab to the required link and activate it normally.
 
 ## Keyboard shortcuts
 

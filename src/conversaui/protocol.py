@@ -10,6 +10,7 @@ class EventType(str, Enum):
     RUN_STARTED = "run_started"
     TEXT_DELTA = "text_delta"
     AUDIO_MESSAGE = "audio_message"
+    FILE_MESSAGE = "file_message"
     RUN_FINISHED = "run_finished"
     RUN_ERROR = "run_error"
 

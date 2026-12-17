@@ -26,6 +26,10 @@
     X,
   } from "@lucide/svelte";
 
+  import FileAttachment from "./lib/FileAttachment.svelte";
+  import LinkPreviews from "./lib/LinkPreviews.svelte";
+  import MarkdownContent from "./lib/MarkdownContent.svelte";
+  import MediaViewer from "./lib/MediaViewer.svelte";
   import {
     getConfig,
     getConversations,
@@ -34,12 +38,15 @@
     streamVoiceNote,
   } from "./lib/api";
   import { VoiceRecorder } from "./lib/recorder";
+  import { attachmentTypeLabel, formatFileSize } from "./lib/format";
+  import { extractLinks, markdownToText } from "./lib/markdown";
   import { describeShortcut, matchesShortcut } from "./lib/shortcuts";
   import { SoundPlayer } from "./lib/sound";
   import type {
     AppConfig,
     ChatMessage,
     Conversation,
+    MessageAttachment,
     StreamEvent,
   } from "./lib/types";
 
@@ -55,6 +62,16 @@
     sounds: {},
     voice: { enabled: false },
     attachments: { enabled: false },
+    richContent: {
+      markdown: true,
+      hyperlinks: true,
+      linkPreviews: true,
+      youtubePreviews: true,
+      mediaPreviews: true,
+      downloads: true,
+      maxLinkPreviews: 3,
+      videoSeekSeconds: 5,
+    },
     conversationHistory: { enabled: false },
     labels: {
       conversation: "Conversation",
@@ -77,6 +94,12 @@
       selectedAttachments: "Selected attachments",
       sendingAttachments: "Sending attachments",
       attachments: "Attachments",
+      previewFile: "Preview file",
+      downloadFile: "Download file",
+      closePreview: "Close preview",
+      openLink: "Open link",
+      loadVideo: "Load video",
+      externalMediaNotice: "Loading this video shares data with YouTube.",
       muteSounds: "Mute sounds",
       enableSounds: "Enable sounds",
       copyMessage: "Copy message",
@@ -120,12 +143,14 @@
   let attachmentPicker = $state<HTMLInputElement>();
   let historySelect = $state<HTMLSelectElement>();
   let transcript = $state<HTMLElement>();
+  let activeMedia = $state<MessageAttachment>();
   let controller = $state<AbortController>();
   let sounds = $state<SoundPlayer>();
   let recordingTimer: ReturnType<typeof setInterval> | undefined;
   let announcementTimer: ReturnType<typeof setTimeout> | undefined;
   const voiceRecorder = new VoiceRecorder();
   const voiceUrls = new Set<string>();
+  const fileUrls = new Set<string>();
 
   onMount(async () => {
     try {
@@ -149,6 +174,7 @@
     controller?.abort();
     window.removeEventListener("keydown", globalShortcut, true);
     voiceUrls.forEach((url) => URL.revokeObjectURL(url));
+    fileUrls.forEach((url) => URL.revokeObjectURL(url));
   });
 
   async function submit(): Promise<void> {
@@ -162,11 +188,19 @@
       role: "user",
       content: text,
       kind: "text",
-      attachments: attachments.map((file) => ({
-        name: file.name,
-        size: file.size,
-        contentType: file.type,
-      })),
+      attachments: attachments.map((file) => {
+        const url = URL.createObjectURL(file);
+        fileUrls.add(url);
+        return {
+          name: file.name,
+          size: file.size,
+          contentType: file.type,
+          url,
+          downloadUrl: url,
+          previewable:
+            file.type.startsWith("image/") || file.type.startsWith("video/"),
+        };
+      }),
       delivery: attachments.length ? "sending" : "sent",
     };
     messages.push(userMessage);
@@ -247,7 +281,10 @@
         });
         activeMessageIndex = messages.length - 1;
       }
-      const completedResponse = [completedText, ...audioAnnouncements]
+      const completedResponse = [
+        completedText ? markdownToText(completedText) : "",
+        ...audioAnnouncements,
+      ]
         .filter(Boolean)
         .join(" ");
       if (completedResponse) {
@@ -313,6 +350,34 @@
       return (
         event.data.transcript ?? event.data.label ?? config.labels.voiceNote
       );
+    } else if (
+      event.type === "file_message" &&
+      event.data.url &&
+      event.data.filename &&
+      event.data.contentType &&
+      event.data.size !== undefined
+    ) {
+      const attachment: MessageAttachment = {
+        name: event.data.filename,
+        size: event.data.size,
+        contentType: event.data.contentType,
+        url: event.data.url,
+        downloadUrl: event.data.downloadUrl,
+        previewable: event.data.previewable,
+      };
+      messages.push({
+        id: crypto.randomUUID(),
+        role: "assistant",
+        content: event.data.label ?? "",
+        kind: "text",
+        attachments: [attachment],
+        delivery: "sent",
+      });
+      activeMessageIndex = messages.length - 1;
+      if (isNearBottom()) void scrollToLatest();
+      return event.data.label
+        ? `${event.data.label}: ${event.data.filename}`
+        : `${config.labels.attachments}: ${event.data.filename}`;
     }
     return undefined;
   }
@@ -527,27 +592,10 @@
     if (message.kind === "voice" && !config.voice.showTranscripts) {
       return config.labels.voiceNote;
     }
-    return messageHistoryContent(message).replace(/\n+/g, " ");
-  }
-
-  function formatFileSize(bytes: number): string {
-    if (bytes < 1024) return `${bytes} bytes`;
-    const units = ["KB", "MB", "GB"];
-    let value = bytes / 1024;
-    let unit = units[0]!;
-    for (const candidate of units.slice(1)) {
-      if (value < 1024) break;
-      value /= 1024;
-      unit = candidate;
-    }
-    return `${value >= 10 ? value.toFixed(0) : value.toFixed(1)} ${unit}`;
-  }
-
-  function attachmentTypeLabel(contentType: string): string {
-    if (contentType === "application/pdf") return "PDF";
-    if (contentType === "text/plain") return "Text";
-    if (contentType.startsWith("image/")) return "Image";
-    return "File";
+    const historyContent = messageHistoryContent(message);
+    return config.richContent.markdown
+      ? markdownToText(historyContent)
+      : historyContent.replace(/\n+/g, " ");
   }
 
   function attachmentHelp(): string {
@@ -661,6 +709,8 @@
 
   function openConversation(conversation: Conversation): void {
     controller?.abort();
+    fileUrls.forEach((url) => URL.revokeObjectURL(url));
+    fileUrls.clear();
     activeConversationId = conversation.id;
     messages = conversation.messages.map((message) => ({
       id: crypto.randomUUID(),
@@ -701,6 +751,7 @@
     index: number,
     message: ChatMessage,
   ): Promise<void> {
+    if (event.target !== event.currentTarget) return;
     if (event.key === "ArrowUp") {
       event.preventDefault();
       await focusMessageAt(index - 1);
@@ -713,12 +764,35 @@
     } else if (event.key === "End") {
       event.preventDefault();
       await focusMessageAt(messages.length - 1);
-    } else if (
-      message.kind === "voice" &&
-      (event.key === "Enter" || event.key === " ")
-    ) {
+    } else if (event.key === "Enter" || event.key === " ") {
+      const media = message.attachments?.filter(
+        (attachment) =>
+          attachment.previewable !== false &&
+          (attachment.contentType.startsWith("image/") ||
+            attachment.contentType.startsWith("video/")),
+      );
+      if (media?.length === 1 && config.richContent.mediaPreviews) {
+        event.preventDefault();
+        activeMedia = media[0];
+        return;
+      }
+
+      const messageElement = event.currentTarget as HTMLElement;
+      const links = Array.from(
+        messageElement.querySelectorAll<HTMLAnchorElement>("a[href]"),
+      );
+      const uniqueLinks = new Map(
+        links.map((link) => [link.href, link] as const),
+      );
+      if (uniqueLinks.size === 1) {
+        event.preventDefault();
+        uniqueLinks.values().next().value?.click();
+        return;
+      }
+
+      if (message.kind !== "voice") return;
       event.preventDefault();
-      const audio = (event.currentTarget as HTMLElement).querySelector("audio");
+      const audio = messageElement.querySelector("audio");
       if (!audio) return;
       if (audio.paused) {
         await audio.play();
@@ -726,6 +800,28 @@
         audio.pause();
       }
     }
+  }
+
+  function messageActionHint(message: ChatMessage): string | undefined {
+    const media = message.attachments?.filter(
+      (attachment) =>
+        attachment.previewable !== false &&
+        (attachment.contentType.startsWith("image/") ||
+          attachment.contentType.startsWith("video/")),
+    );
+    if (media?.length === 1 && config.richContent.mediaPreviews) {
+      return ` Press Enter to preview ${media[0]!.name}.`;
+    }
+    if (message.kind === "voice") {
+      return " Press Enter to play or pause.";
+    }
+    if (
+      config.richContent.hyperlinks &&
+      extractLinks(message.content, 2).length === 1
+    ) {
+      return " Press Enter to open the link.";
+    }
+    return undefined;
   }
 
   function clearRecordingTimer(): void {
@@ -886,7 +982,7 @@
             data-message-index={index}
             aria-label={`${
               message.role === "user" ? config.labels.userName : config.title
-            }: ${messageAccessibleContent(message)}`}
+            }: ${messageAccessibleContent(message)}${messageActionHint(message) ?? ""}`}
             onfocus={() => {
               activeMessageIndex = index;
             }}
@@ -969,7 +1065,18 @@
                 <p class="voice-transcript-text">{message.content}</p>
               {/if}
             {:else if message.content}
-              <p>{message.content}</p>
+              <MarkdownContent
+                content={message.content}
+                markdown={config.richContent.markdown}
+                hyperlinks={config.richContent.hyperlinks}
+              />
+              {#if config.richContent.hyperlinks}
+                <LinkPreviews
+                  content={message.content}
+                  config={config.richContent}
+                  labels={config.labels}
+                />
+              {/if}
             {/if}
             {#if message.attachments?.length}
               <ul
@@ -977,22 +1084,16 @@
                 aria-label={config.labels.attachments}
               >
                 {#each message.attachments as attachment}
-                  <li>
-                    <span class="attachment-file-icon" aria-hidden="true">
-                      {#if attachment.contentType.startsWith("image/")}
-                        <Image size={18} strokeWidth={2.2} />
-                      {:else}
-                        <FileText size={18} strokeWidth={2.2} />
-                      {/if}
-                    </span>
-                    <span class="attachment-file-details">
-                      <strong>{attachment.name}</strong>
-                      <span>
-                        {attachmentTypeLabel(attachment.contentType)} ·
-                        {formatFileSize(attachment.size)}
-                      </span>
-                    </span>
-                  </li>
+                  <FileAttachment
+                    {attachment}
+                    labels={config.labels}
+                    allowPreview={config.richContent.mediaPreviews &&
+                      attachment.previewable !== false}
+                    allowDownload={config.richContent.downloads}
+                    onpreview={() => {
+                      activeMedia = attachment;
+                    }}
+                  />
                 {/each}
               </ul>
               <span
@@ -1026,7 +1127,12 @@
               </span>
               <h2>{config.title}</h2>
             </div>
-            <p>{streamingText}<span class="cursor"></span></p>
+            <MarkdownContent
+              content={streamingText}
+              markdown={config.richContent.markdown}
+              hyperlinks={config.richContent.hyperlinks}
+            />
+            <span class="cursor" aria-hidden="true"></span>
           </article>
         {/if}
       </div>
@@ -1249,6 +1355,18 @@
       {/if}
     </div>
   </main>
+
+  {#if activeMedia}
+    <MediaViewer
+      attachment={activeMedia}
+      labels={config.labels}
+      allowDownload={config.richContent.downloads}
+      seekSeconds={config.richContent.videoSeekSeconds}
+      onclose={() => {
+        activeMedia = undefined;
+      }}
+    />
+  {/if}
 
   <div class="sr-only" aria-hidden="true" data-ui-status>
     {status}

@@ -143,6 +143,45 @@ class VoiceInput:
 
 
 @dataclass(frozen=True, slots=True)
+class RichContent:
+    markdown: bool = True
+    hyperlinks: bool = True
+    link_previews: bool = True
+    youtube_previews: bool = True
+    media_previews: bool = True
+    downloads: bool = True
+    max_link_previews: int = 3
+    video_seek_seconds: int = 5
+    max_temporary_files: int = 100
+    max_temporary_file_size: int = 25 * 1024 * 1024
+    max_temporary_file_bytes: int = 100 * 1024 * 1024
+
+    def __post_init__(self) -> None:
+        if self.max_link_previews < 0:
+            raise ValueError("RichContent max_link_previews cannot be negative.")
+        if self.video_seek_seconds <= 0:
+            raise ValueError("RichContent video_seek_seconds must be greater than zero.")
+        if self.max_temporary_files <= 0:
+            raise ValueError("RichContent max_temporary_files must be greater than zero.")
+        if self.max_temporary_file_size <= 0:
+            raise ValueError(
+                "RichContent max_temporary_file_size must be greater than zero."
+            )
+        if self.max_temporary_file_bytes < self.max_temporary_file_size:
+            raise ValueError(
+                "RichContent max_temporary_file_bytes must be at least "
+                "max_temporary_file_size."
+            )
+
+    def to_dict(self) -> dict[str, bool | int]:
+        return {
+            _snake_to_camel(name): value
+            for name, value in asdict(self).items()
+            if not name.startswith("max_temporary_")
+        }
+
+
+@dataclass(frozen=True, slots=True)
 class Labels:
     conversation: str = "Conversation"
     conversation_history: str = "Chat history"
@@ -163,6 +202,12 @@ class Labels:
     selected_attachments: str = "Selected attachments"
     sending_attachments: str = "Sending attachments"
     attachments: str = "Attachments"
+    preview_file: str = "Preview file"
+    download_file: str = "Download file"
+    close_preview: str = "Close preview"
+    open_link: str = "Open link"
+    load_video: str = "Load video"
+    external_media_notice: str = "Loading this video shares data with YouTube."
     mute_sounds: str = "Mute sounds"
     enable_sounds: str = "Enable sounds"
     copy_message: str = "Copy message"

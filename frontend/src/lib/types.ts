@@ -16,6 +16,9 @@ export interface MessageAttachment {
   name: string;
   size: number;
   contentType: string;
+  url?: string;
+  downloadUrl?: string;
+  previewable?: boolean;
 }
 
 export interface HistoryMessage {
@@ -35,6 +38,7 @@ export interface AppConfig {
   sounds: Record<string, SoundConfig>;
   voice: VoiceConfig;
   attachments: AttachmentConfig;
+  richContent: RichContentConfig;
   conversationHistory: ConversationHistoryConfig;
   labels: Labels;
   shortcuts: Shortcuts;
@@ -61,6 +65,17 @@ export interface AttachmentConfig {
   maxFileSize?: number;
   maxTotalSize?: number;
   mimeTypes?: string[];
+}
+
+export interface RichContentConfig {
+  markdown: boolean;
+  hyperlinks: boolean;
+  linkPreviews: boolean;
+  youtubePreviews: boolean;
+  mediaPreviews: boolean;
+  downloads: boolean;
+  maxLinkPreviews: number;
+  videoSeekSeconds: number;
 }
 
 export interface ConversationHistoryConfig {
@@ -93,6 +108,12 @@ export interface Labels {
   selectedAttachments: string;
   sendingAttachments: string;
   attachments: string;
+  previewFile: string;
+  downloadFile: string;
+  closePreview: string;
+  openLink: string;
+  loadVideo: string;
+  externalMediaNotice: string;
   muteSounds: string;
   enableSounds: string;
   copyMessage: string;
@@ -115,7 +136,12 @@ export interface Shortcuts {
 }
 
 export type StreamEventType =
-  "run_started" | "text_delta" | "audio_message" | "run_finished" | "run_error";
+  | "run_started"
+  | "text_delta"
+  | "audio_message"
+  | "file_message"
+  | "run_finished"
+  | "run_error";
 
 export interface StreamEvent {
   type: StreamEventType;
@@ -129,5 +155,9 @@ export interface StreamEvent {
     transcript?: string | null;
     inputTranscript?: string | null;
     label?: string;
+    downloadUrl?: string;
+    filename?: string;
+    size?: number;
+    previewable?: boolean;
   };
 }

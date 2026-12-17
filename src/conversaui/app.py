@@ -12,7 +12,7 @@ from collections.abc import AsyncIterator, Sequence
 from dataclasses import fields
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 from urllib.request import urlopen
 from uuid import uuid4
 
@@ -44,6 +44,7 @@ from conversaui.config import (
     Conversation,
     ConversationHistory,
     Labels,
+    RichContent,
     Shortcuts,
     Sound,
     Sounds,
@@ -56,6 +57,7 @@ from conversaui.handlers import (
     iterate_handler,
     iterate_response,
 )
+from conversaui.media import ChatFile
 from conversaui.protocol import Event, EventType, Message
 from conversaui.theme import BUILT_IN_THEMES, Theme
 
@@ -85,6 +87,7 @@ class Chat:
         sounds: Sounds | dict[str, str | Path | Sound] | None = None,
         voice: VoiceInput | None = None,
         attachments: AttachmentInput | None = None,
+        rich_content: RichContent | None = None,
         conversation_history: ConversationHistory | None = None,
         labels: Labels | None = None,
         show_theme_picker: bool = True,
@@ -99,12 +102,15 @@ class Chat:
         self.sounds = _resolve_sounds(sounds)
         self.voice = voice
         self.attachments = attachments
+        self.rich_content = rich_content or RichContent()
         self.conversation_history = conversation_history
         self.labels = labels or Labels()
         self.show_theme_picker = show_theme_picker
         self.show_copy_button = show_copy_button
         self.shortcuts = shortcuts or Shortcuts()
         self._generated_audio: OrderedDict[str, VoiceNote] = OrderedDict()
+        self._generated_files: OrderedDict[str, ChatFile] = OrderedDict()
+        self._generated_file_bytes = 0
         self._validate_assets()
         self.app = self._create_app()
 
@@ -125,6 +131,7 @@ class Chat:
             )
 
         routes = [
+            Route("/", self._index, methods=["GET"]),
             Route("/api/config", self._config, methods=["GET"]),
             Route("/api/conversations", self._conversations, methods=["GET"]),
             Route("/api/chat", self._chat, methods=["POST"]),
@@ -135,10 +142,22 @@ class Chat:
                 self._audio_output,
                 methods=["GET"],
             ),
+            Route(
+                "/api/file-output/{asset_id:str}",
+                self._file_output,
+                methods=["GET"],
+            ),
             Route("/assets/brand/{name:str}", self._asset, methods=["GET"]),
             Mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="frontend"),
         ]
         return Starlette(routes=routes)
+
+    async def _index(self, request: Request) -> FileResponse:
+        del request
+        return FileResponse(
+            STATIC_DIR / "index.html",
+            headers={"Cache-Control": "no-cache"},
+        )
 
     async def _config(self, request: Request) -> JSONResponse:
         del request
@@ -183,6 +202,7 @@ class Chat:
                     if self.attachments
                     else {"enabled": False}
                 ),
+                "richContent": self.rich_content.to_dict(),
                 "conversationHistory": {
                     "enabled": self.conversation_history is not None,
                 },
@@ -263,6 +283,34 @@ class Chat:
             Path(note.source),
             media_type=note.content_type or _audio_content_type(note.source),
             headers={"Cache-Control": "private, max-age=3600"},
+        )
+
+    async def _file_output(
+        self,
+        request: Request,
+    ) -> FileResponse | Response | PlainTextResponse:
+        chat_file = self._generated_files.get(request.path_params["asset_id"])
+        if chat_file is None:
+            return PlainTextResponse("File not found.", status_code=404)
+
+        self._generated_files.move_to_end(request.path_params["asset_id"])
+        download = request.query_params.get("download") == "1"
+        disposition = "attachment" if download or not chat_file.previewable else "inline"
+        headers = {
+            "Cache-Control": "private, no-store",
+            "Content-Disposition": _content_disposition(disposition, chat_file.filename),
+            "X-Content-Type-Options": "nosniff",
+        }
+        if isinstance(chat_file.source, bytes):
+            return Response(
+                chat_file.source,
+                media_type=chat_file.content_type,
+                headers=headers,
+            )
+        return FileResponse(
+            chat_file.source,
+            media_type=chat_file.content_type,
+            headers=headers,
         )
 
     async def _audio(self, request: Request) -> JSONResponse | StreamingResponse:
@@ -583,6 +631,40 @@ class Chat:
         if isinstance(part, str):
             return Event(EventType.TEXT_DELTA, run_id, {"text": part}).to_sse()
 
+        if isinstance(part, ChatFile):
+            if part.size > self.rich_content.max_temporary_file_size:
+                raise ValueError(
+                    f"ChatFile {part.filename!r} exceeds the configured "
+                    f"{self.rich_content.max_temporary_file_size} byte limit."
+                )
+            asset_id = str(uuid4())
+            self._generated_files[asset_id] = part
+            if isinstance(part.source, bytes):
+                self._generated_file_bytes += part.size
+            self._generated_files.move_to_end(asset_id)
+            while (
+                len(self._generated_files) > self.rich_content.max_temporary_files
+                or self._generated_file_bytes
+                > self.rich_content.max_temporary_file_bytes
+            ):
+                _, removed = self._generated_files.popitem(last=False)
+                if isinstance(removed.source, bytes):
+                    self._generated_file_bytes -= removed.size
+            url = f"/api/file-output/{asset_id}"
+            return Event(
+                EventType.FILE_MESSAGE,
+                run_id,
+                {
+                    "url": url,
+                    "downloadUrl": f"{url}?download=1",
+                    "filename": part.filename,
+                    "contentType": part.content_type,
+                    "size": part.size,
+                    "label": part.label,
+                    "previewable": part.previewable,
+                },
+            ).to_sse()
+
         source = part.source
         if isinstance(source, str) and urlparse(source).scheme in {"http", "https"}:
             url = source
@@ -711,6 +793,18 @@ def _audio_content_type(source: bytes | str | Path) -> str | None:
     if isinstance(source, bytes):
         return None
     return mimetypes.guess_type(str(source))[0]
+
+
+def _content_disposition(disposition: str, filename: str) -> str:
+    ascii_name = "".join(
+        character if 32 <= ord(character) < 127 and character not in {'"', "\\"} else "_"
+        for character in filename
+    )
+    encoded_name = quote(filename, safe="")
+    return (
+        f"{disposition}; filename=\"{ascii_name or 'download'}\"; "
+        f"filename*=UTF-8''{encoded_name}"
+    )
 
 
 def _open_browser_when_ready(

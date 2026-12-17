@@ -55,6 +55,14 @@ def test_config() -> None:
     assert response.json()["conversationHistory"] == {"enabled": False}
 
 
+def test_frontend_entry_revalidates_bundled_assets() -> None:
+    response = TestClient(Chat(reply).app).get("/")
+
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-cache"
+    assert 'src="/assets/index-' in response.text
+
+
 def test_conversation_history_is_absent_until_configured() -> None:
     client = TestClient(Chat(reply).app)
 

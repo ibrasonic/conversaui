@@ -2,6 +2,15 @@ import conversaui as ui
 
 
 def reply(message, history):
+    if message == "Send a file":
+        return ui.ChatFile(
+            b"Temporary assistant file",
+            filename="assistant-note.txt",
+            content_type="text/plain",
+            label="Assistant note",
+        )
+    if message.startswith("# Course"):
+        return message
     return f"You said: {message}"
 
 

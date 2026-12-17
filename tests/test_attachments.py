@@ -107,6 +107,10 @@ def test_attachment_config_is_opt_in_and_serialized() -> None:
     [
         ("fake.png", b"not a png", "image/png"),
         ("fake.jpg", b"not a jpeg", "image/jpeg"),
+        ("fake.gif", b"not a gif", "image/gif"),
+        ("fake.webp", b"not webp", "image/webp"),
+        ("fake.mp4", b"not mp4", "video/mp4"),
+        ("fake.webm", b"not webm", "video/webm"),
         ("fake.pdf", b"not a pdf", "application/pdf"),
         ("binary.txt", b"text\x00binary", "text/plain"),
         ("invalid.txt", b"\xff\xfe", "text/plain"),

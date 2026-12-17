@@ -17,7 +17,7 @@
 The following features are not part of the 1.0 compatibility promise:
 
 - Structured tool calls, results, errors, and approval requests
-- Citations, rich document previews, generated file downloads, and code artifacts
+- Citations, rich document previews, and code artifacts
 - Suggested prompts, feedback, retry, edit, and conversation branching
 - AG-UI conformance and published protocol JSON Schema
 - WebSocket and bidirectional live-audio connectors
@@ -80,15 +80,108 @@ perform every supported action.
 ### User experience
 
 - Connectors are hidden unless the application configures at least one provider.
-- A familiar settings-style interface lists available, connected, disconnected,
-  reconnect-required, loading, and error states.
-- Each provider explains its purpose, requested capabilities, and actions that require
-  confirmation before authorization begins.
+- A `+ Add connectors` button appears in the application header action group beside
+  the theme and sound controls. Connectors are an application-level setting and do
+  not belong in the message composer.
+- The button opens a modal dialog titled `Connectors`. The dialog contains an
+  `Available connectors` combobox followed by one focused connector-detail panel.
+- Selecting a connector shows its trusted icon, name, description, connection state,
+  optional masked account label, capabilities, confirmation-required actions, and
+  privacy explanation.
+- The primary action changes with state: `Connect`, `Reconnect`, or `Manage`.
+  A connected connector also exposes a visually distinct `Disconnect` action.
+- Disconnect opens a separate destructive-action confirmation pop-up. The connector
+  dialog remains visually behind it but becomes inert while the confirmation is
+  active, so only one modal and focus trap is interactive at a time.
+- The trigger may show a small connected-count badge while retaining the visible
+  `+ Add connectors` label.
+- The interface represents available, connected, disconnected, reconnect-required,
+  loading, disconnecting, and error states without relying on color alone.
 - Connect, reconnect, manage, and disconnect controls are fully keyboard accessible.
 - OAuth navigation requires an explicit user action.
 - Status changes use concise polite announcements, and dialogs restore focus to the
   control that opened them.
 - Account labels are optional and may be masked by the backend.
+
+### Interaction layout
+
+Desktop:
+
+```text
+┌─────────────────────────────────────────────────────────────────────┐
+│ Brand                  [+ Add connectors] [Theme] [Sounds]          │
+└─────────────────────────────────────────────────────────────────────┘
+
+                 ┌──────────────────────────────────────┐
+                 │ Connectors                       [×] │
+                 │                                      │
+                 │ Available connectors                 │
+                 │ [ Gmail                          ▾ ] │
+                 │                                      │
+                 │ [icon] Gmail                         │
+                 │ Read email and create drafts.        │
+                 │                                      │
+                 │ Status: Not connected                │
+                 │ Capabilities                         │
+                 │ • Search email                       │
+                 │ • Send email — confirmation required │
+                 │                                      │
+                 │                         [Connect]     │
+                 └──────────────────────────────────────┘
+```
+
+On narrow screens the header actions wrap cleanly, and the dialog becomes a
+near-full-width sheet with comfortable touch targets. It must not overflow the
+viewport, hide the close control, or place the action buttons off-screen.
+
+Disconnect confirmation:
+
+```text
+                 ┌──────────────────────────────────────┐
+                 │ Disconnect Gmail?                [×] │
+                 │                                      │
+                 │ The agent will no longer be able to  │
+                 │ use Gmail until you connect it again.│
+                 │                                      │
+                 │             [Cancel] [Disconnect]    │
+                 └──────────────────────────────────────┘
+```
+
+### Dialog behavior
+
+- Opening the dialog moves focus to its heading or connector combobox.
+- The combobox uses the platform-native select interaction in the first release. This
+  provides familiar keyboard, touch, zoom, and screen-reader behavior without a
+  fragile custom autocomplete implementation.
+- Changing the selection updates the detail panel and status request.
+- Activating `Disconnect` opens a separate modal `alertdialog` with a clear title,
+  consequence, `Cancel`, and destructive `Disconnect` button.
+- While the confirmation is open, the connector dialog is inert and excluded from
+  keyboard and screen-reader interaction.
+- `Escape`, the close button, or `Cancel` closes the confirmation and restores focus
+  to the connector dialog's `Disconnect` button.
+- Confirming starts the disconnect request, prevents duplicate submission, then
+  returns to the selected connector detail with its updated status.
+- Closing returns focus to `+ Add connectors`.
+- `Tab` and `Shift+Tab` remain within the modal while it is open.
+- Loading preserves the selected connector and disables only actions that cannot run.
+- A failed status request displays `Status unavailable` with `Try again`; it never
+  presents the connector as disconnected.
+- Connect and manage navigation occur only after a user activates their buttons.
+- Successful disconnect announces the new status. A failed request returns to the
+  confirmation pop-up with an actionable error and keeps the connection state intact.
+
+### Visual design
+
+- Reuse ConversaUI theme tokens, typography, spacing, focus rings, radii, shadows,
+  reduced-motion behavior, and high-contrast mode.
+- Use a restrained surface hierarchy: dialog, selection control, then detail panel.
+- Use one clear primary action. Disconnect is a danger action but must remain legible
+  and reachable without competing visually with Connect or Manage.
+- Use trusted built-in icons rather than remote SVG or HTML supplied by applications.
+- Keep descriptions concise and avoid decorative animation.
+- Meet WCAG target sizes and contrast; state meaning must include text and semantics,
+  not only icons or color.
 
 ### Security boundary
 

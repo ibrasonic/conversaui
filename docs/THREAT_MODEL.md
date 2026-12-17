@@ -10,13 +10,19 @@ configuration are trusted, while browser requests and uploaded files are untrust
   invoking application code.
 - Attachment MIME types are allowlisted and checked against file signatures; display
   filenames are stripped of path components and non-printable characters.
-- Attachment bytes are not parsed, rendered, executed, extracted, or permanently
-  stored by ConversaUI.
-- Svelte text bindings escape backend-provided text.
+- Attachment bytes are not parsed, executed, extracted, or permanently stored by
+  ConversaUI. Allowlisted images and videos may be rendered in the browser after
+  signature validation.
+- Backend text passes through a restricted Markdown renderer and DOM sanitizer.
+  Active HTML, event attributes, and unsafe URL protocols are removed.
+- Generic link previews are derived locally and do not fetch arbitrary sites.
+  Privacy-enhanced YouTube frames load only after explicit user activation.
 - Theme customization is restricted to named semantic tokens and rejects CSS
   delimiters.
 - Local files are served only when explicitly configured by the developer.
 - Generated audio assets use unguessable identifiers and a bounded registry.
+- Generated file assets use unguessable identifiers, safe filenames, a bounded
+  registry, `no-store`, `nosniff`, and attachment disposition for non-media content.
 - Errors are surfaced explicitly and logged server-side.
 
 ## Application responsibilities
@@ -25,7 +31,7 @@ Applications must provide authentication, authorization, rate limiting, CSRF and
 origin policy where required, persistence security, malware scanning, model and tool
 safety, secrets management, TLS termination, and deployment hardening.
 
-Applications that process attachments must additionally provide parser sandboxing,
+Applications that process or retain attachments must additionally provide parser sandboxing,
 per-user quotas, storage isolation, retention and deletion policies, privacy notices,
 prompt-injection defenses, and disclosure before transferring files to third parties.
 File-signature validation identifies a format; it does not prove that a file is safe.
@@ -34,6 +40,15 @@ Remote voice and attachment endpoints must configure appropriate CORS,
 authentication, request limits, and equivalent server-side validation. Browser
 `accept` filters and MIME values are not security controls. ConversaUI does not
 execute message text, uploaded files, model output, or tool calls.
+
+Media previews can display malicious or disturbing visual content even when the file
+format is valid. Applications must apply moderation appropriate to their users.
+Applications are also responsible for captions, transcripts, and audio descriptions
+for media content; the accessible player cannot manufacture missing alternatives.
+
+ConversaUI's generated-file registry is process-local and temporary. Applications
+must provide authenticated durable storage when files need to survive cache eviction,
+server restart, page reload, or conversation closure.
 
 ## Reporting
 
