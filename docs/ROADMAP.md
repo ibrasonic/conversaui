@@ -35,19 +35,22 @@ OAuth provider, credential vault, or agent-tool runtime.
 
 ### Proposed Python API
 
-Applications will register provider metadata and explicit lifecycle callables:
+Applications will register trusted display metadata and backend URLs:
 
 ```python
 ui.Chat(
     reply,
     connectors=ui.Connectors(
-        identify_user=identify_user,
         providers=[
             ui.Connector(
                 id="gmail",
                 name="Gmail",
                 description="Read email and create drafts.",
                 icon="mail",
+                status_endpoint="/connectors/gmail/status",
+                connect_url="/connectors/gmail/connect",
+                manage_url="/connectors/gmail/manage",
+                disconnect_endpoint="/connectors/gmail/disconnect",
                 capabilities=[
                     ui.ConnectorCapability(
                         id="search_email",
@@ -59,26 +62,20 @@ ui.Chat(
                         requires_confirmation=True,
                     ),
                 ],
-                status=get_gmail_status,
-                connect=connect_gmail,
-                callback=complete_gmail_connection,
-                disconnect=disconnect_gmail,
             ),
         ],
     ),
 )
 ```
 
-`status`, `connect`, `callback`, and `disconnect` manage only the account connection.
-Operational functions such as `gmail.search_email()` and `gmail.create_draft()`
-remain normal tools registered with the developer's agent backend. Connecting an
-account never grants the model direct access to credentials or permission to perform
-every supported action.
+ConversaUI will request safe status data and invoke developer-provided connection
+URLs. It will not call provider SDKs, perform OAuth exchanges, process callbacks,
+identify users, or store connection state.
 
-Local lifecycle handlers and a remote connector endpoint will be mutually exclusive,
-matching the existing local-handler/remote-endpoint pattern. All handlers will use one
-typed connector context containing the connector identifier, authenticated application
-user, generated callback URL, and safe request metadata.
+Operational functions such as `gmail.search_email()` and `gmail.create_draft()`, or
+equivalent MCP tools, remain entirely within the developer's agent backend. Connecting
+an account never grants the model direct access to credentials or permission to
+perform every supported action.
 
 ### User experience
 
@@ -100,7 +97,8 @@ OAuth client secrets, access tokens, refresh tokens, browser cookies, or API key
 Applications remain responsible for:
 
 - Authentication and connector ownership
-- OAuth state, PKCE, callback validation, and minimal scopes
+- Connector status and lifecycle endpoints
+- OAuth redirects, state, PKCE, callback validation, and minimal scopes
 - Encrypted credential storage, refresh, rotation, and revocation
 - CSRF and origin protection for state-changing requests
 - Provider privacy requirements and terms of service
@@ -113,18 +111,19 @@ require a specific user confirmation.
 
 ### Delivery plan
 
-1. Define immutable connector, capability, context, status, redirect, and error types.
-2. Add validated local-handler and remote-endpoint configuration contracts.
-3. Add status, connect, callback, and disconnect routes with explicit failure events.
+1. Define immutable connector, capability, and safe status types.
+2. Define the generic status and disconnect HTTP contracts.
+3. Validate configured connector identifiers, URLs, metadata, and capabilities.
 4. Build the accessible connector-management interface and responsive states.
 5. Add Python, protocol, browser, focus, keyboard, and axe regression tests.
-6. Publish a reference Gmail example that keeps OAuth and agent tools outside the
-   ConversaUI package.
-7. Integrate confirmation-required capabilities with the future structured tool-call
-   and approval-request protocol.
+6. Publish a reference backend example that demonstrates the HTTP contract while
+   keeping OAuth, credentials, provider APIs, and agent tools outside ConversaUI.
+7. Integrate confirmation-required capability labels with the future structured
+   tool-call and approval-request UI.
 
 Dynamic plugin execution, password collection, browser-cookie import, a connector
-marketplace, and credential storage are explicitly outside the initial scope.
+marketplace, credential storage, OAuth implementation, provider SDKs, MCP clients,
+and agent-tool execution are explicitly outside the initial scope.
 
 Roadmap items are accepted only when they preserve the UI-only boundary and meet the
 project's accessibility requirements.
