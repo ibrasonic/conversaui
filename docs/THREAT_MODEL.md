@@ -6,6 +6,8 @@ configuration are trusted, while browser requests and uploaded files are untrust
 ## Protected boundaries
 
 - JSON request shapes, message roles, audio size, and audio MIME types are validated.
+- Configured message-length limits are enforced by local text and attachment routes;
+  the browser limit is not treated as a security boundary.
 - Local attachment requests enforce body, count, per-file, and combined limits before
   invoking application code.
 - Attachment MIME types are allowlisted and checked against file signatures; display
@@ -23,13 +25,27 @@ configuration are trusted, while browser requests and uploaded files are untrust
 - Generated audio assets use unguessable identifiers and a bounded registry.
 - Generated file assets use unguessable identifiers, safe filenames, a bounded
   registry, `no-store`, `nosniff`, and attachment disposition for non-media content.
-- Errors are surfaced explicitly and logged server-side.
+- Form schemas originate only from trusted Python objects. Model-generated HTML and
+  arbitrary browser schemas are not accepted.
+- Form submissions use bounded JSON bodies, exact field allowlists, server-side type
+  and constraint validation, random expiring identifiers, and single-use replay
+  protection.
+- Submitted form values are passed only to the configured application callback and
+  are excluded from visible messages and model conversation history.
+- Application errors are logged server-side with run context while browser responses
+  receive only a configurable customer-safe message.
 
 ## Application responsibilities
 
 Applications must provide authentication, authorization, rate limiting, CSRF and
 origin policy where required, persistence security, malware scanning, model and tool
 safety, secrets management, TLS termination, and deployment hardening.
+
+Applications using form messages must additionally provide user ownership checks,
+purpose and consent notices, secure persistence and delivery, field-level access
+control, retention and deletion policies, and protection for downstream services.
+ConversaUI forms are not suitable for passwords, payment-card details, API keys, or
+other authentication secrets.
 
 Applications that process or retain attachments must additionally provide parser sandboxing,
 per-user quotas, storage isolation, retention and deletion policies, privacy notices,

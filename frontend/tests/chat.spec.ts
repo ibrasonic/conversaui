@@ -574,6 +574,144 @@ test("keeps the complete composer visible on a mobile viewport", async ({
   ).toBe(true);
 });
 
+test("limits the composer to the configured character count", async ({
+  page,
+}) => {
+  await page.route("**/api/config", async (route) => {
+    const response = await route.fetch();
+    const config = (await response.json()) as Record<string, unknown>;
+    await route.fulfill({
+      response,
+      json: {
+        ...config,
+        messageInput: {
+          maxLength: 10,
+          showCharacterCount: false,
+        },
+      },
+    });
+  });
+  await page.goto("/");
+
+  const composer = page.getByRole("textbox", { name: "Message" });
+  await composer.fill("1234567890EXTRA");
+
+  await expect(composer).toHaveValue("1234567890");
+  await expect(page.getByText("10 / 10 characters")).toHaveCount(0);
+  await expect(composer).toHaveAccessibleDescription(
+    /You can enter up to 10 characters\./,
+  );
+  await page.getByRole("button", { name: "Send message" }).click();
+  await expect(
+    page.getByText("You said: 1234567890", { exact: true }),
+  ).toBeVisible();
+});
+
+test("validates and securely submits an accessible form message", async ({
+  page,
+}) => {
+  let submittedBody: unknown;
+  page.on("request", (request) => {
+    if (request.method() === "POST" && request.url().includes("/api/forms/")) {
+      submittedBody = request.postDataJSON();
+    }
+  });
+  await page.goto("/");
+  await page
+    .getByRole("textbox", { name: "Message" })
+    .fill("Register for a course");
+  await page.getByRole("button", { name: "Send message" }).click();
+
+  const form = page.getByRole("form", { name: "Register for the course" });
+  await expect(form).toBeVisible();
+  await expect(
+    form.getByText(
+      "Your answers are sent directly to the application, not to the AI.",
+    ),
+  ).toBeVisible();
+
+  await form.getByRole("button", { name: "Send registration" }).click();
+  const fullName = form.getByRole("textbox", { name: /Full name/ });
+  await expect(fullName).toBeFocused();
+  await expect(form.getByText("This field is required.")).toHaveCount(3);
+  await expect(form.getByText("Choose an option.")).toBeVisible();
+  await expect(form.getByText("This confirmation is required.")).toBeVisible();
+
+  await fullName.fill("A");
+  await form.getByRole("textbox", { name: /Email address/ }).fill("invalid");
+  await form
+    .getByRole("combobox", { name: /Experience level/ })
+    .selectOption("beginner");
+  await form
+    .getByRole("textbox", { name: /What would you like to learn/ })
+    .fill("short");
+  await form
+    .getByRole("checkbox", {
+      name: /I agree to be contacted about this course/,
+    })
+    .check();
+  await form.getByRole("button", { name: "Send registration" }).click();
+
+  await expect(fullName).toBeFocused();
+  await expect(form.getByText("Enter at least 2 characters.")).toBeVisible();
+  await expect(form.getByText("Enter a valid email address.")).toBeVisible();
+  await expect(form.getByText("Enter at least 10 characters.")).toBeVisible();
+
+  await fullName.fill("Learner Name");
+  await form
+    .getByRole("textbox", { name: /Email address/ })
+    .fill("learner@example.com");
+  await form
+    .getByRole("textbox", { name: /What would you like to learn/ })
+    .fill("I want to learn how to build safe AI agents.");
+  await form.getByRole("button", { name: "Send registration" }).click();
+
+  const success = page.getByRole("status").filter({
+    hasText: "Registration sent.",
+  });
+  await expect(success).toBeVisible();
+  await expect(success).toBeFocused();
+  await expect(
+    page.getByText(
+      "Your registration was received securely. The submitted values were not added to the AI conversation.",
+      { exact: true },
+    ),
+  ).toBeVisible();
+  expect(submittedBody).toEqual({
+    values: {
+      full_name: "Learner Name",
+      email: "learner@example.com",
+      experience: "beginner",
+      goals: "I want to learn how to build safe AI agents.",
+      consent: true,
+    },
+  });
+  expect(JSON.stringify(submittedBody)).not.toContain("history");
+  await expect(page.getByText("learner@example.com")).toHaveCount(0);
+
+  const accessibilityScanResults = await new AxeBuilder({ page })
+    .include(".message")
+    .analyze();
+  expect(accessibilityScanResults.violations).toEqual([]);
+});
+
+test("shows a customer-safe message without exposing backend errors", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("textbox", { name: "Message" }).fill("Backend error");
+  await page.getByRole("button", { name: "Send message" }).click();
+
+  const alert = page.getByRole("alert");
+  await expect(alert).toContainText("We're sorry—something went wrong.");
+  await expect(alert).toContainText(
+    "We couldn't complete your request right now. The issue has been recorded for the team. Please try again soon.",
+  );
+  await expect(
+    page.getByText("Provider account internal diagnostic must stay private"),
+  ).toHaveCount(0);
+});
+
 test("disables decorative motion when reduced motion is requested", async ({
   page,
 }) => {

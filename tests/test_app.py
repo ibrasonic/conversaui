@@ -1,4 +1,5 @@
 import json
+import logging
 from collections.abc import Sequence
 from contextlib import nullcontext
 
@@ -10,7 +11,9 @@ from conversaui import (
     Chat,
     Conversation,
     ConversationHistory,
+    Labels,
     Message,
+    MessageInput,
     Shortcuts,
     Sound,
     Sounds,
@@ -125,7 +128,7 @@ def test_conversation_history_rejects_duplicate_ids() -> None:
 
     assert response.status_code == 500
     assert response.json() == {
-        "error": "Conversation history ids must be unique."
+        "error": Labels().backend_error
     }
 
 
@@ -233,6 +236,22 @@ def test_empty_message_is_rejected() -> None:
     assert response.json() == {"error": "`message` must be a non-empty string."}
 
 
+def test_message_input_limit_is_serialized_and_enforced() -> None:
+    client = TestClient(Chat(reply, message_input=MessageInput(max_length=5)).app)
+
+    config = client.get("/api/config").json()["messageInput"]
+    response = client.post(
+        "/api/chat",
+        json={"message": "123456", "history": []},
+    )
+
+    assert config == {"maxLength": 5, "showCharacterCount": False}
+    assert response.status_code == 422
+    assert response.json() == {
+        "error": "`message` cannot exceed 5 characters."
+    }
+
+
 def test_missing_brand_asset_returns_404() -> None:
     client = TestClient(Chat(reply).app)
 
@@ -285,7 +304,7 @@ def test_audio_handler_receives_raw_recording() -> None:
     ]
 
 
-def test_audio_handler_errors_are_explicit() -> None:
+def test_audio_handler_errors_are_redacted() -> None:
     def handle_voice_note(
         upload: AudioUpload,
         history: Sequence[Message],
@@ -303,7 +322,31 @@ def test_audio_handler_errors_are_explicit() -> None:
 
     assert response.status_code == 200
     assert "event: run_error" in response.text
-    assert '"message": "Transcription service unavailable"' in response.text
+    assert Labels().backend_error in response.text
+    assert "Transcription service unavailable" not in response.text
+
+
+def test_chat_handler_errors_are_logged_and_customer_safe(caplog) -> None:
+    def failing_reply(message: str, history: Sequence[Message]) -> str:
+        del message, history
+        raise RuntimeError("Provider API key ending in secret-123 was rejected")
+
+    labels = Labels(
+        backend_error="Please try again soon. The issue has been recorded."
+    )
+    client = TestClient(Chat(failing_reply, labels=labels).app)
+
+    with caplog.at_level(logging.ERROR, logger="conversaui.app"):
+        response = client.post(
+            "/api/chat",
+            json={"message": "Hello", "history": []},
+        )
+
+    assert response.status_code == 200
+    assert "event: run_error" in response.text
+    assert labels.backend_error in response.text
+    assert "secret-123" not in response.text
+    assert "secret-123" in caplog.text
 
 
 def test_audio_upload_size_is_enforced() -> None:

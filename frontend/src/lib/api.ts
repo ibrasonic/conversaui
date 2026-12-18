@@ -3,7 +3,18 @@ import type {
   Conversation,
   HistoryMessage,
   StreamEvent,
+  FormValue,
 } from "./types";
+
+export class FormValidationError extends Error {
+  readonly fieldErrors: Record<string, string>;
+
+  constructor(message: string, fieldErrors: Record<string, string>) {
+    super(message);
+    this.name = "FormValidationError";
+    this.fieldErrors = fieldErrors;
+  }
+}
 
 export async function getConfig(): Promise<AppConfig> {
   const response = await fetch("/api/config");
@@ -87,6 +98,42 @@ export async function streamAttachments(
     body: form,
     signal,
   });
+  await consumeEventStream(response, onEvent);
+}
+
+export async function streamFormSubmission(
+  formId: string,
+  values: Record<string, FormValue>,
+  signal: AbortSignal,
+  onEvent: (event: StreamEvent) => void,
+  onAccepted: () => void,
+): Promise<void> {
+  const response = await fetch(
+    `/api/forms/${encodeURIComponent(formId)}/submit`,
+    {
+      method: "POST",
+      headers: {
+        Accept: "text/event-stream",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ values }),
+      signal,
+    },
+  );
+  if (response.status === 422) {
+    const body = (await response.json()) as {
+      error?: string;
+      fieldErrors?: Record<string, string>;
+    };
+    if (body.fieldErrors) {
+      throw new FormValidationError(
+        body.error ?? "Review the highlighted fields.",
+        body.fieldErrors,
+      );
+    }
+    throw new Error(body.error ?? "The form submission is invalid.");
+  }
+  if (response.ok) onAccepted();
   await consumeEventStream(response, onEvent);
 }
 

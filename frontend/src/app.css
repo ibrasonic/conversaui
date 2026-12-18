@@ -25,6 +25,7 @@ body,
 }
 
 button,
+input,
 textarea,
 select {
   font: inherit;
@@ -256,6 +257,7 @@ h1 {
 }
 
 select,
+input,
 textarea {
   color: var(--text);
   background: var(--surface);
@@ -648,6 +650,186 @@ textarea {
   line-height: 1.5;
 }
 
+.character-count {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.chat-form {
+  width: min(100%, 620px);
+  margin-top: 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.chat-form > fieldset,
+.chat-form-choice-group {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.chat-form > fieldset > legend {
+  padding: 0;
+  color: var(--text);
+  font-size: 1.05rem;
+  font-weight: 780;
+  line-height: 1.35;
+}
+
+.chat-form-description {
+  margin-top: 5px;
+  color: var(--text-muted);
+}
+
+.chat-form-fields {
+  display: grid;
+  gap: 16px;
+  margin-top: 18px;
+}
+
+.chat-form-field {
+  display: grid;
+  gap: 6px;
+  padding: 12px;
+  background: color-mix(in srgb, var(--surface-muted) 74%, transparent);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  transition:
+    border-color var(--motion-fast) ease,
+    box-shadow var(--motion-fast) ease;
+}
+
+.chat-form-field:focus-within {
+  border-color: var(--focus);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--focus) 25%, transparent);
+}
+
+.chat-form-field-error {
+  border-color: var(--danger);
+  background: color-mix(in srgb, var(--danger-surface) 64%, var(--surface));
+}
+
+.chat-form-field > label,
+.chat-form-choice-group > legend {
+  padding: 0;
+  color: var(--text);
+  font-size: 0.9rem;
+  font-weight: 750;
+}
+
+.chat-form-field > label > span,
+.chat-form-choice-group > legend > span,
+.chat-form-required > span {
+  margin-left: 3px;
+  color: var(--danger);
+}
+
+.chat-form-field > p,
+.chat-form-choice-group > p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+
+.chat-form-field input:not([type="checkbox"], [type="radio"]),
+.chat-form-field select,
+.chat-form-field textarea {
+  width: 100%;
+  min-height: 44px;
+  padding: 9px 10px;
+}
+
+.chat-form-options {
+  display: grid;
+  gap: 8px;
+  margin-top: 9px;
+}
+
+.chat-form-options label,
+.chat-form-checkbox {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-height: 44px;
+  padding: 9px 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  cursor: pointer;
+}
+
+.chat-form-options input,
+.chat-form-checkbox input {
+  width: 20px;
+  height: 20px;
+  flex: 0 0 auto;
+  margin: 1px 0 0;
+  accent-color: var(--primary);
+}
+
+.chat-form-error {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--danger) !important;
+  font-weight: 700;
+}
+
+.chat-form-error svg {
+  flex: 0 0 auto;
+}
+
+.chat-form-required {
+  margin: 12px 0 0;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+
+.chat-form-submit {
+  margin-top: 12px;
+}
+
+.chat-form-success {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  margin-top: 10px;
+  padding: 13px 14px;
+  color: var(--text);
+  background: color-mix(in srgb, var(--primary) 8%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--primary) 38%, var(--border));
+  border-radius: 12px;
+}
+
+.chat-form-success > svg {
+  flex: 0 0 auto;
+  color: var(--primary);
+}
+
+.chat-form-success > div {
+  display: grid;
+  gap: 3px;
+}
+
+.chat-form-success span {
+  color: var(--text-muted);
+  font-size: 0.82rem;
+}
+
+.chat-form-submission-error {
+  color: var(--danger);
+  background: var(--danger-surface);
+  border-color: var(--danger);
+}
+
+.chat-form-submission-error > svg,
+.chat-form-submission-error span {
+  color: var(--danger);
+}
+
 .composer p {
   margin-top: 7px;
   font-size: 0.8rem;
@@ -778,7 +960,7 @@ button:disabled {
   opacity: 0.6;
 }
 
-:is(a, button, select, textarea):focus-visible {
+:is(a, button, input, select, textarea):focus-visible {
   outline: 3px solid var(--focus);
   outline-offset: 3px;
 }

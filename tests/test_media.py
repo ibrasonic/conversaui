@@ -4,7 +4,7 @@ from collections.abc import Sequence
 import pytest
 from starlette.testclient import TestClient
 
-from conversaui import Chat, ChatFile, Message, RichContent
+from conversaui import Chat, ChatFile, Labels, Message, RichContent
 
 
 def reply_with_file(message: str, history: Sequence[Message]) -> ChatFile:
@@ -146,4 +146,5 @@ def test_temporary_chat_file_size_limit_is_enforced() -> None:
     response = client.post("/api/chat", json={"message": "File", "history": []})
 
     assert "event: run_error" in response.text
-    assert "exceeds the configured 4 byte limit" in response.text
+    assert Labels().backend_error in response.text
+    assert "exceeds the configured 4 byte limit" not in response.text

@@ -26,6 +26,14 @@ The following features are not part of the 1.0 compatibility promise:
 - Embeddable web component and floating widget
 - Internationalization and right-to-left layouts
 
+## 1.4 — Bounded input and structured forms
+
+- Configurable composer character limits with browser and server enforcement
+- Trusted Python-defined form messages selected by application or agent routing
+- Accessible field validation, correction, progress, and completion states
+- Expiring single-use submissions delivered privately to developer callbacks
+- No model-generated schemas and no submitted values in model conversation history
+
 ## Planned connector management
 
 Connector management will be an optional presentation and transport feature for

@@ -26,3 +26,21 @@ safe display filenames, `Cache-Control: private, no-store`, and
 authorization. Do not expose a ConversaUI server to untrusted users without
 authenticating file and chat routes at the application or deployment boundary.
 
+Interactive forms are serialized only from trusted Python `ChatForm` objects.
+ConversaUI does not accept model-generated HTML or arbitrary form schemas. Submission
+requests use random expiring single-use identifiers, bounded JSON bodies, exact field
+allowlists, and server-side type, length, range, date, and option validation.
+Validated values are passed only to the configured callback and are not inserted into
+visible chat or model history.
+
+These controls do not authenticate the submitting user or provide CSRF protection,
+durable storage, encryption at rest, consent records, or delivery guarantees.
+Applications must add those controls at their own boundary. Do not collect passwords,
+payment-card details, secrets, or other authentication material through chat forms.
+
+Application-handler and conversation-loader exceptions are logged server-side with
+their run context but are replaced in browser responses with the configurable
+`Labels.backend_error` message. Do not include secrets or unnecessary personal data
+in exception messages or logs; deployment operators remain responsible for secure
+log access, retention, redaction, and monitoring.
+

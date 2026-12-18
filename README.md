@@ -27,6 +27,184 @@ ui.Chat(reply).launch()
 `launch()` opens the app in the system's default browser after the local server is
 ready. Use `launch(open_browser=False)` for headless servers and containers.
 
+## Message length limits
+
+Applications can prevent oversized text prompts with `MessageInput`:
+
+```python
+ui.Chat(
+    reply,
+    message_input=ui.MessageInput(
+        max_length=1_000,
+        show_character_count=False,
+    ),
+).launch()
+```
+
+The browser stops accepting characters at the configured limit, includes the maximum
+in the message box's screen-reader description, announces an attempt to exceed it,
+and the local text and attachment endpoints enforce the same limit again. The counter
+is visually hidden by default. Set `show_character_count=True` only when the
+application should also display a visual counter. Client enforcement is a usability
+feature; server enforcement is authoritative.
+
+This is a character limit, not a model-token counter. Tokenization differs by model
+and provider. Applications that require an exact token budget must enforce it in
+their backend with the tokenizer for the selected model. A character limit still
+reduces accidental prompt size and unnecessary token use.
+
+## Secure form messages
+
+Handlers can return a trusted developer-defined form as a normal assistant message.
+The model never creates HTML or a form schema. Your backend decides when to return
+one of the forms you defined in Python:
+
+```python
+import conversaui as ui
+
+def register(submission: ui.FormSubmission) -> str:
+    course_service.register(
+        full_name=submission.values["full_name"],
+        email=submission.values["email"],
+        experience=submission.values["experience"],
+    )
+    return "Your course registration was received."
+
+registration_form = ui.ChatForm(
+    "course_registration",
+    "Register for the course",
+    [
+        ui.FormField(
+            "full_name",
+            "Full name",
+            required=True,
+            min_length=2,
+            max_length=80,
+        ),
+        ui.FormField(
+            "email",
+            "Email address",
+            type="email",
+            required=True,
+        ),
+        ui.FormField(
+            "experience",
+            "Experience level",
+            type="combobox",
+            required=True,
+            options=[
+                ui.FormOption("beginner", "Beginner"),
+                ui.FormOption("intermediate", "Intermediate"),
+                ui.FormOption("advanced", "Advanced"),
+            ],
+        ),
+        ui.FormField(
+            "goals",
+            "What would you like to learn?",
+            type="textarea",
+            min_length=10,
+            max_length=500,
+        ),
+        ui.FormField(
+            "consent",
+            "I agree to be contacted about this course",
+            type="checkbox",
+            required=True,
+        ),
+    ],
+    register,
+    description=(
+        "Complete the fields below. Your answers go directly to the "
+        "registration service, not to the AI."
+    ),
+    submit_label="Send registration",
+    success_message="Registration sent.",
+)
+
+def reply(message, history):
+    decision = my_agent.route(message, history)
+    if decision == "course_registration":
+        return registration_form
+    return my_agent.answer(message, history)
+
+ui.Chat(reply).launch()
+```
+
+The same pattern can show a contact form when the user asks to message the developer
+or when the backend decides that approved knowledge does not contain an answer. The
+agent may select a known form name through application-owned routing or a trusted
+tool, but ConversaUI accepts only the preconstructed `ChatForm` object returned by
+the handler.
+
+Supported field types are `text`, `textarea`, `email`, `tel`, `number`, `date`,
+`combobox`, `select`, `radio`, `checkbox`, and `checkbox_group`. Use `combobox` for a
+single choice from developer-defined options. It renders as the platform-native
+select control, providing familiar keyboard, touch, zoom, and screen-reader behavior.
+`select` remains an equivalent spelling. Text fields support minimum and maximum
+lengths, number fields support minimum and maximum values, and date fields support
+minimum and maximum ISO dates. Comboboxes, selects, radio groups, and checkbox groups
+accept explicit `FormOption` values.
+
+Each displayed form receives a random server-side identifier. Local submissions:
+
+- expire after 30 minutes by default
+- can be submitted only once
+- reject missing, unknown, incorrectly typed, invalid, or out-of-range fields
+- retain valid browser values while invalid fields are corrected
+- focus and describe the first invalid field
+- send validated values only to the form callback
+- never add submitted values to visible chat, model context, or conversation history
+
+Configure registry and request limits with:
+
+```python
+ui.Chat(
+    reply,
+    form_settings=ui.FormSettings(
+        max_active_forms=100,
+        expires_after_seconds=30 * 60,
+        max_submission_bytes=64 * 1024,
+    ),
+).launch()
+```
+
+Form callbacks may be synchronous, asynchronous, generators, or async generators and
+can return the same response parts as chat handlers. Password, payment, arbitrary
+HTML, script, and file-upload fields are intentionally unsupported. Applications
+remain responsible for authentication, authorization, CSRF/origin policy,
+rate-limiting, consent records, persistence, encryption, retention, deletion, and
+email or course-registration delivery.
+
+## Customer-safe backend errors
+
+Provider, agent, voice, attachment, form, generated-media, and conversation-loader
+exceptions are logged on the server but their details are not sent to visitors.
+ConversaUI displays a calm generic message by default:
+
+> We couldn't complete your request right now. The issue has been recorded for the
+> team. Please try again soon.
+
+Customize the title and message for your product or language:
+
+```python
+ui.Chat(
+    reply,
+    labels=ui.Labels(
+        error_title="We couldn't complete that request.",
+        backend_error=(
+            "The issue has been recorded for our team. "
+            "Please try again in a few minutes."
+        ),
+    ),
+).launch()
+```
+
+Detailed exceptions remain available to application operators through server logs.
+ConversaUI does not provide an alerting service by itself, so production deployments
+should send error logs to the team's approved monitoring system. Never place API
+keys, tokens, passwords, private form values, or unnecessary personal data in
+exception messages.
+
 ## Themes and branding
 
 ```python

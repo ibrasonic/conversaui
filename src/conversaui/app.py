@@ -9,7 +9,7 @@ import time
 import webbrowser
 from collections import OrderedDict
 from collections.abc import AsyncIterator, Sequence
-from dataclasses import fields
+from dataclasses import dataclass, fields
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote, urlparse
@@ -44,12 +44,19 @@ from conversaui.config import (
     Conversation,
     ConversationHistory,
     Labels,
+    MessageInput,
     RichContent,
     Shortcuts,
     Sound,
     Sounds,
     VoiceInput,
     VoiceNote,
+)
+from conversaui.forms import (
+    ChatForm,
+    FormSettings,
+    FormSubmission,
+    validate_form_values,
 )
 from conversaui.handlers import (
     ChatHandler,
@@ -75,6 +82,13 @@ class InvalidContentLengthError(Exception):
     pass
 
 
+@dataclass(slots=True)
+class _PendingForm:
+    form: ChatForm
+    expires_at: float
+    claimed: bool = False
+
+
 class Chat:
     def __init__(
         self,
@@ -88,6 +102,8 @@ class Chat:
         voice: VoiceInput | None = None,
         attachments: AttachmentInput | None = None,
         rich_content: RichContent | None = None,
+        message_input: MessageInput | None = None,
+        form_settings: FormSettings | None = None,
         conversation_history: ConversationHistory | None = None,
         labels: Labels | None = None,
         show_theme_picker: bool = True,
@@ -103,6 +119,8 @@ class Chat:
         self.voice = voice
         self.attachments = attachments
         self.rich_content = rich_content or RichContent()
+        self.message_input = message_input or MessageInput()
+        self.form_settings = form_settings or FormSettings()
         self.conversation_history = conversation_history
         self.labels = labels or Labels()
         self.show_theme_picker = show_theme_picker
@@ -111,6 +129,8 @@ class Chat:
         self._generated_audio: OrderedDict[str, VoiceNote] = OrderedDict()
         self._generated_files: OrderedDict[str, ChatFile] = OrderedDict()
         self._generated_file_bytes = 0
+        self._pending_forms: OrderedDict[str, _PendingForm] = OrderedDict()
+        self._form_lock = threading.Lock()
         self._validate_assets()
         self.app = self._create_app()
 
@@ -135,6 +155,11 @@ class Chat:
             Route("/api/config", self._config, methods=["GET"]),
             Route("/api/conversations", self._conversations, methods=["GET"]),
             Route("/api/chat", self._chat, methods=["POST"]),
+            Route(
+                "/api/forms/{form_id:str}/submit",
+                self._form_submit,
+                methods=["POST"],
+            ),
             Route("/api/audio", self._audio, methods=["POST"]),
             Route("/api/attachments", self._attachments, methods=["POST"]),
             Route(
@@ -203,6 +228,7 @@ class Chat:
                     else {"enabled": False}
                 ),
                 "richContent": self.rich_content.to_dict(),
+                "messageInput": self.message_input.to_dict(),
                 "conversationHistory": {
                     "enabled": self.conversation_history is not None,
                 },
@@ -236,9 +262,12 @@ class Chat:
             ids = [conversation.id for conversation in result]
             if len(ids) != len(set(ids)):
                 raise ValueError("Conversation history ids must be unique.")
-        except Exception as error:
+        except Exception:
             logger.exception("ConversaUI conversation history loader failed")
-            return JSONResponse({"error": str(error)}, status_code=500)
+            return JSONResponse(
+                {"error": self.labels.backend_error},
+                status_code=500,
+            )
 
         return JSONResponse(
             [
@@ -400,9 +429,16 @@ class Chat:
                 raise RuntimeError("No voice-note backend is configured.")
             async for part in iterate_handler(handler, upload, history):
                 yield self._response_event(run_id, part)
-        except Exception as error:
-            logger.exception("ConversaUI voice-note handler failed")
-            yield Event(EventType.RUN_ERROR, run_id, {"message": str(error)}).to_sse()
+        except Exception:
+            logger.exception(
+                "ConversaUI voice-note handler failed (run %s)",
+                run_id,
+            )
+            yield Event(
+                EventType.RUN_ERROR,
+                run_id,
+                {"message": self.labels.backend_error},
+            ).to_sse()
             return
         yield Event(EventType.RUN_FINISHED, run_id, {}).to_sse()
 
@@ -431,6 +467,20 @@ class Chat:
                 if not isinstance(message, str):
                     return JSONResponse(
                         {"error": "Multipart field `message` must contain text."},
+                        status_code=422,
+                    )
+                message = message.strip()
+                if (
+                    self.message_input.max_length is not None
+                    and len(message) > self.message_input.max_length
+                ):
+                    return JSONResponse(
+                        {
+                            "error": (
+                                "`message` cannot exceed "
+                                f"{self.message_input.max_length} characters."
+                            )
+                        },
                         status_code=422,
                     )
                 if not isinstance(history_json, str):
@@ -548,7 +598,7 @@ class Chat:
             )
 
         return StreamingResponse(
-            self._attachment_events(message.strip(), uploads, history),
+            self._attachment_events(message, uploads, history),
             media_type="text/event-stream",
             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
         )
@@ -571,9 +621,16 @@ class Chat:
                 raise RuntimeError("No attachment backend is configured.")
             async for part in iterate_handler(handler, message, uploads, history):
                 yield self._response_event(run_id, part)
-        except Exception as error:
-            logger.exception("ConversaUI attachment handler failed")
-            yield Event(EventType.RUN_ERROR, run_id, {"message": str(error)}).to_sse()
+        except Exception:
+            logger.exception(
+                "ConversaUI attachment handler failed (run %s)",
+                run_id,
+            )
+            yield Event(
+                EventType.RUN_ERROR,
+                run_id,
+                {"message": self.labels.backend_error},
+            ).to_sse()
             return
         yield Event(EventType.RUN_FINISHED, run_id, {}).to_sse()
 
@@ -601,8 +658,23 @@ class Chat:
         except ValueError as error:
             return JSONResponse({"error": str(error)}, status_code=422)
 
+        message = message.strip()
+        if (
+            self.message_input.max_length is not None
+            and len(message) > self.message_input.max_length
+        ):
+            return JSONResponse(
+                {
+                    "error": (
+                        "`message` cannot exceed "
+                        f"{self.message_input.max_length} characters."
+                    )
+                },
+                status_code=422,
+            )
+
         return StreamingResponse(
-            self._events(message.strip(), history),
+            self._events(message, history),
             media_type="text/event-stream",
             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
         )
@@ -617,12 +689,119 @@ class Chat:
         try:
             async for part in iterate_response(self.handler, message, history):
                 yield self._response_event(run_id, part)
-        except Exception as error:
-            logger.exception("ConversaUI chat handler failed")
+        except Exception:
+            logger.exception(
+                "ConversaUI chat handler failed (run %s)",
+                run_id,
+            )
             yield Event(
                 EventType.RUN_ERROR,
                 run_id,
-                {"message": str(error)},
+                {"message": self.labels.backend_error},
+            ).to_sse()
+            return
+        yield Event(EventType.RUN_FINISHED, run_id, {}).to_sse()
+
+    async def _form_submit(
+        self,
+        request: Request,
+    ) -> JSONResponse | StreamingResponse:
+        try:
+            buffered_request = await _buffer_request(
+                request,
+                self.form_settings.max_submission_bytes,
+            )
+            body = await buffered_request.body()
+        except RequestTooLargeError:
+            return JSONResponse(
+                {"error": "Form submission is too large."},
+                status_code=413,
+            )
+        except InvalidContentLengthError:
+            return JSONResponse(
+                {"error": "Form Content-Length must be an integer."},
+                status_code=400,
+            )
+        try:
+            raw_payload: Any = json.loads(body)
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            return JSONResponse(
+                {"error": "Request body must be valid JSON."},
+                status_code=400,
+            )
+        if not isinstance(raw_payload, dict):
+            return JSONResponse(
+                {"error": "Request body must be a JSON object."},
+                status_code=422,
+            )
+
+        form_id = request.path_params["form_id"]
+        with self._form_lock:
+            pending = self._pending_forms.get(form_id)
+            if pending is None:
+                return JSONResponse(
+                    {"error": "This form is unavailable or has expired."},
+                    status_code=404,
+                )
+            if time.monotonic() >= pending.expires_at:
+                del self._pending_forms[form_id]
+                return JSONResponse(
+                    {"error": "This form has expired. Request a new form."},
+                    status_code=410,
+                )
+            if pending.claimed:
+                return JSONResponse(
+                    {"error": "This form has already been submitted."},
+                    status_code=409,
+                )
+            try:
+                values, errors = validate_form_values(
+                    pending.form,
+                    raw_payload.get("values"),
+                )
+            except ValueError as error:
+                return JSONResponse({"error": str(error)}, status_code=422)
+            if errors:
+                return JSONResponse(
+                    {
+                        "error": "Review the highlighted fields.",
+                        "fieldErrors": errors,
+                    },
+                    status_code=422,
+                )
+            pending.claimed = True
+            form = pending.form
+
+        submission = FormSubmission(form.name, values)
+        return StreamingResponse(
+            self._form_events(form, submission),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
+
+    async def _form_events(
+        self,
+        form: ChatForm,
+        submission: FormSubmission,
+    ) -> AsyncIterator[str]:
+        run_id = str(uuid4())
+        yield Event(
+            EventType.RUN_STARTED,
+            run_id,
+            {"input": "form", "formName": form.name},
+        ).to_sse()
+        try:
+            async for part in iterate_handler(form.handler, submission):
+                yield self._response_event(run_id, part)
+        except Exception:
+            logger.exception(
+                "ConversaUI form handler failed (run %s)",
+                run_id,
+            )
+            yield Event(
+                EventType.RUN_ERROR,
+                run_id,
+                {"message": self.labels.backend_error},
             ).to_sse()
             return
         yield Event(EventType.RUN_FINISHED, run_id, {}).to_sse()
@@ -630,6 +809,31 @@ class Chat:
     def _response_event(self, run_id: str, part: ResponsePart) -> str:
         if isinstance(part, str):
             return Event(EventType.TEXT_DELTA, run_id, {"text": part}).to_sse()
+
+        if isinstance(part, ChatForm):
+            form_id = str(uuid4())
+            now = time.monotonic()
+            with self._form_lock:
+                expired = [
+                    pending_id
+                    for pending_id, pending in self._pending_forms.items()
+                    if now >= pending.expires_at
+                ]
+                for pending_id in expired:
+                    del self._pending_forms[pending_id]
+                self._pending_forms[form_id] = _PendingForm(
+                    form=part,
+                    expires_at=now + self.form_settings.expires_after_seconds,
+                )
+                while (
+                    len(self._pending_forms) > self.form_settings.max_active_forms
+                ):
+                    self._pending_forms.popitem(last=False)
+            return Event(
+                EventType.FORM_MESSAGE,
+                run_id,
+                part.to_dict(form_id),
+            ).to_sse()
 
         if isinstance(part, ChatFile):
             if part.size > self.rich_content.max_temporary_file_size:

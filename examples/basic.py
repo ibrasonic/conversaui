@@ -1,7 +1,66 @@
 import conversaui as ui
 
 
+def handle_registration(submission):
+    return (
+        "Your registration was received securely. "
+        "The submitted values were not added to the AI conversation."
+    )
+
+
+registration_form = ui.ChatForm(
+    "course_registration",
+    "Register for the course",
+    [
+        ui.FormField(
+            "full_name",
+            "Full name",
+            required=True,
+            min_length=2,
+            max_length=80,
+        ),
+        ui.FormField("email", "Email address", type="email", required=True),
+        ui.FormField(
+            "experience",
+            "Experience level",
+            type="combobox",
+            required=True,
+            options=[
+                ui.FormOption("beginner", "Beginner"),
+                ui.FormOption("intermediate", "Intermediate"),
+                ui.FormOption("advanced", "Advanced"),
+            ],
+        ),
+        ui.FormField(
+            "goals",
+            "What would you like to learn?",
+            type="textarea",
+            required=True,
+            min_length=10,
+            max_length=500,
+        ),
+        ui.FormField(
+            "consent",
+            "I agree to be contacted about this course",
+            type="checkbox",
+            required=True,
+        ),
+    ],
+    handle_registration,
+    description=(
+        "Complete the fields below. Your answers are sent directly to the "
+        "application, not to the AI."
+    ),
+    submit_label="Send registration",
+    success_message="Registration sent.",
+)
+
+
 def reply(message, history):
+    if message == "Backend error":
+        raise RuntimeError("Provider account internal diagnostic must stay private")
+    if message == "Register for a course":
+        return registration_form
     if message == "Send a file":
         return ui.ChatFile(
             b"Temporary assistant file",

@@ -182,6 +182,22 @@ class RichContent:
 
 
 @dataclass(frozen=True, slots=True)
+class MessageInput:
+    max_length: int | None = None
+    show_character_count: bool = False
+
+    def __post_init__(self) -> None:
+        if self.max_length is not None and self.max_length <= 0:
+            raise ValueError("MessageInput max_length must be greater than zero.")
+
+    def to_dict(self) -> dict[str, bool | int | None]:
+        return {
+            "maxLength": self.max_length,
+            "showCharacterCount": self.show_character_count,
+        }
+
+
+@dataclass(frozen=True, slots=True)
 class Labels:
     conversation: str = "Conversation"
     conversation_history: str = "Chat history"
@@ -212,6 +228,12 @@ class Labels:
     enable_sounds: str = "Enable sounds"
     copy_message: str = "Copy message"
     copied: str = "Message copied."
+    characters: str = "characters"
+    error_title: str = "We're sorry—something went wrong."
+    backend_error: str = (
+        "We couldn't complete your request right now. The issue has been recorded "
+        "for the team. Please try again soon."
+    )
     user_name: str = "You"
     composer_help: str = "Press Enter to send. Press Shift and Enter for a new line."
 

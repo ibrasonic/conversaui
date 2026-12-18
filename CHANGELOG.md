@@ -3,6 +3,39 @@
 All notable changes to ConversaUI are documented here. The project follows
 [Semantic Versioning](https://semver.org/).
 
+## 1.4.0 — 2026-12-18
+
+### Added
+
+- Added optional `MessageInput` character limits with a screen-reader description,
+  over-limit announcement, optional visual counter, and matching server enforcement
+  for text and attachment messages.
+- Added immutable developer-defined `ChatForm`, `FormField`, `FormOption`,
+  `FormSubmission`, and `FormSettings` APIs.
+- Added accessible form messages with text, multiline text, email, telephone, number,
+  date, native combobox/select, radio, consent-checkbox, and checkbox-group fields.
+- Added configurable required, description, placeholder, text-length, numeric-range,
+  date-range, option, submit-label, and success-message properties.
+- Added inline client and server validation, first-error focus, preserved correction
+  state, submission progress, responsive layouts, and accessible completion states.
+- Added synchronous, asynchronous, generator, and async-generator form callbacks
+  using the standard response stream.
+- Added configurable customer-facing backend error messages while retaining detailed
+  exceptions only in server logs with their run identifiers.
+
+### Security
+
+- Forms are trusted Python objects and never model-generated HTML or arbitrary
+  browser schemas.
+- Form submissions use random expiring single-use identifiers, bounded JSON bodies,
+  exact field allowlists, type and range checks, and server-side replay protection.
+- Validated form values are delivered only to the developer callback. They are not
+  added to visible messages, model input, or conversation history.
+- Password, payment, arbitrary HTML, script, and file-upload form fields are not
+  supported.
+- Chat, voice, attachment, form, generated-media, and history-loader failures no
+  longer expose provider or internal exception details to visitors.
+
 ## 1.3.0 — 2026-12-18
 
 ### Added

@@ -7,10 +7,11 @@ from typing import Any, Protocol, TypeAlias
 from starlette.concurrency import iterate_in_threadpool, run_in_threadpool
 
 from conversaui.config import VoiceNote
+from conversaui.forms import ChatForm
 from conversaui.media import ChatFile
 from conversaui.protocol import Message
 
-ResponsePart: TypeAlias = str | VoiceNote | ChatFile
+ResponsePart: TypeAlias = str | VoiceNote | ChatFile | ChatForm
 
 
 class ChatHandler(Protocol):
@@ -42,7 +43,7 @@ async def iterate_result(result: Any) -> AsyncIterator[ResponsePart]:
     if inspect.isawaitable(result):
         result = await result
 
-    if isinstance(result, (str, VoiceNote, ChatFile)):
+    if isinstance(result, (str, VoiceNote, ChatFile, ChatForm)):
         yield result
         return
 
@@ -57,15 +58,15 @@ async def iterate_result(result: Any) -> AsyncIterator[ResponsePart]:
         return
 
     raise TypeError(
-        "Chat handlers must return text, a VoiceNote, a ChatFile, an iterator of response "
-        "parts, or an awaitable of one of those values."
+        "Chat handlers must return text, a VoiceNote, a ChatFile, a ChatForm, an "
+        "iterator of response parts, or an awaitable of one of those values."
     )
 
 
 def _response_part(value: object) -> ResponsePart:
-    if not isinstance(value, (str, VoiceNote, ChatFile)):
+    if not isinstance(value, (str, VoiceNote, ChatFile, ChatForm)):
         raise TypeError(
-            "Streaming chunks must be text, VoiceNote, or ChatFile objects, "
+            "Streaming chunks must be text, VoiceNote, ChatFile, or ChatForm objects, "
             f"received {type(value).__name__}."
         )
     return value

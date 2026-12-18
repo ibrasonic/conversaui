@@ -27,14 +27,17 @@
   } from "@lucide/svelte";
 
   import FileAttachment from "./lib/FileAttachment.svelte";
+  import FormMessage from "./lib/FormMessage.svelte";
   import LinkPreviews from "./lib/LinkPreviews.svelte";
   import MarkdownContent from "./lib/MarkdownContent.svelte";
   import MediaViewer from "./lib/MediaViewer.svelte";
   import {
     getConfig,
     getConversations,
+    FormValidationError,
     streamAttachments,
     streamChat,
+    streamFormSubmission,
     streamVoiceNote,
   } from "./lib/api";
   import { VoiceRecorder } from "./lib/recorder";
@@ -46,6 +49,8 @@
     AppConfig,
     ChatMessage,
     Conversation,
+    FormSubmitResult,
+    FormValue,
     MessageAttachment,
     StreamEvent,
   } from "./lib/types";
@@ -71,6 +76,10 @@
       downloads: true,
       maxLinkPreviews: 3,
       videoSeekSeconds: 5,
+    },
+    messageInput: {
+      maxLength: null,
+      showCharacterCount: false,
     },
     conversationHistory: { enabled: false },
     labels: {
@@ -104,6 +113,10 @@
       enableSounds: "Enable sounds",
       copyMessage: "Copy message",
       copied: "Message copied.",
+      characters: "characters",
+      errorTitle: "We're sorry—something went wrong.",
+      backendError:
+        "We couldn't complete your request right now. The issue has been recorded for the team. Please try again soon.",
       userName: "You",
       composerHelp:
         "Press Enter to send. Press Shift and Enter for a new line.",
@@ -213,7 +226,7 @@
     if (attachmentPicker) attachmentPicker.value = "";
     sounds?.play("sent");
     await focusComposer();
-    const succeeded = await receiveResponse(
+    const result = await receiveResponse(
       (signal, onEvent) =>
         attachments.length
           ? streamAttachments(
@@ -237,7 +250,7 @@
       if (messageIndex >= 0) {
         messages[messageIndex] = {
           ...messages[messageIndex]!,
-          delivery: succeeded ? "sent" : "error",
+          delivery: result.success ? "sent" : "error",
         };
       }
     }
@@ -250,7 +263,8 @@
     ) => Promise<void>,
     shouldScroll: boolean,
     initialStatus: string,
-  ): Promise<boolean> {
+    focusComposerAfter = true,
+  ): Promise<FormSubmitResult> {
     streamingText = "";
     errorMessage = "";
     generating = true;
@@ -265,9 +279,7 @@
         const audioAnnouncement = handleEvent(event);
         if (audioAnnouncement) audioAnnouncements.push(audioAnnouncement);
         if (event.type === "run_error") {
-          runError =
-            event.data.message ??
-            "The assistant could not complete the response.";
+          runError = event.data.message ?? config.labels.backendError;
         }
       });
       if (runError) throw new Error(runError);
@@ -293,22 +305,26 @@
       streamingText = "";
       status = "Response complete.";
       sounds?.play("received");
-      return true;
+      return { success: true };
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") {
         status = "Response stopped.";
+      } else if (error instanceof FormValidationError) {
+        status = error.message;
+        return { success: false, fieldErrors: error.fieldErrors };
       } else {
         errorMessage = readableError(error);
         status = `Error: ${errorMessage}`;
         sounds?.play("error");
       }
-      return false;
+      return { success: false };
     } finally {
       generating = false;
       controller = undefined;
       if (
-        document.activeElement === focusAtRequestStart ||
-        document.activeElement === document.body
+        (focusComposerAfter &&
+          document.activeElement === focusAtRequestStart) ||
+        (focusComposerAfter && document.activeElement === document.body)
       ) {
         await focusComposer();
       }
@@ -378,8 +394,55 @@
       return event.data.label
         ? `${event.data.label}: ${event.data.filename}`
         : `${config.labels.attachments}: ${event.data.filename}`;
+    } else if (
+      event.type === "form_message" &&
+      event.data.id &&
+      event.data.name &&
+      event.data.title &&
+      event.data.submitLabel &&
+      event.data.successMessage &&
+      event.data.fields
+    ) {
+      messages.push({
+        id: crypto.randomUUID(),
+        role: "assistant",
+        content: [event.data.title, event.data.description]
+          .filter(Boolean)
+          .join(". "),
+        kind: "form",
+        form: {
+          id: event.data.id,
+          name: event.data.name,
+          title: event.data.title,
+          description: event.data.description ?? "",
+          submitLabel: event.data.submitLabel,
+          successMessage: event.data.successMessage,
+          fields: event.data.fields,
+        },
+        delivery: "sent",
+      });
+      activeMessageIndex = messages.length - 1;
+      if (isNearBottom()) void scrollToLatest();
+      return `Form: ${event.data.title}`;
     }
     return undefined;
+  }
+
+  async function submitChatForm(
+    formId: string,
+    values: Record<string, FormValue>,
+  ): Promise<FormSubmitResult> {
+    let submitted = false;
+    const result = await receiveResponse(
+      (signal, onEvent) =>
+        streamFormSubmission(formId, values, signal, onEvent, () => {
+          submitted = true;
+        }),
+      isNearBottom(),
+      "Submitting form.",
+      false,
+    );
+    return { ...result, submitted };
   }
 
   async function playVoiceResponse(messageId: string): Promise<void> {
@@ -463,7 +526,7 @@
       messages.push(voiceMessage);
       activeMessageIndex = messages.length - 1;
       announceMessage(`${config.labels.userName}: ${config.labels.voiceNote}`);
-      const succeeded = await receiveResponse(
+      const result = await receiveResponse(
         (signal, onEvent) =>
           streamVoiceNote(
             config.voice.endpoint!,
@@ -481,7 +544,7 @@
       if (messageIndex >= 0) {
         messages[messageIndex] = {
           ...messages[messageIndex]!,
-          delivery: succeeded ? "sent" : "error",
+          delivery: result.success ? "sent" : "error",
         };
       }
     } catch (error) {
@@ -618,6 +681,24 @@
       event.preventDefault();
       if (!generating) void submit();
     }
+  }
+
+  function updateDraft(event: Event): void {
+    const input = event.currentTarget as HTMLTextAreaElement;
+    const maxLength = config.messageInput.maxLength;
+    if (maxLength === null) {
+      draft = input.value;
+      return;
+    }
+
+    const characters = [...input.value];
+    if (characters.length <= maxLength) {
+      draft = input.value;
+      return;
+    }
+    draft = characters.slice(0, maxLength).join("");
+    input.value = draft;
+    status = `Message limited to ${maxLength} ${config.labels.characters}.`;
   }
 
   function globalShortcut(event: KeyboardEvent): void {
@@ -1064,7 +1145,7 @@
               {#if config.voice.showTranscripts && message.content && message.content !== config.labels.voiceNote}
                 <p class="voice-transcript-text">{message.content}</p>
               {/if}
-            {:else if message.content}
+            {:else if message.content && message.kind !== "form"}
               <MarkdownContent
                 content={message.content}
                 markdown={config.richContent.markdown}
@@ -1116,6 +1197,13 @@
                 {/if}
               </span>
             {/if}
+            {#if message.kind === "form" && message.form}
+              <FormMessage
+                form={message.form}
+                disabled={generating}
+                onsubmit={(values) => submitChatForm(message.form!.id, values)}
+              />
+            {/if}
           </div>
         {/each}
 
@@ -1142,7 +1230,7 @@
       <div class="error-banner" role="alert">
         <TriangleAlert aria-hidden="true" size={20} />
         <div>
-          <strong>Something went wrong.</strong>
+          <strong>{config.labels.errorTitle}</strong>
           <span>{errorMessage}</span>
         </div>
       </div>
@@ -1210,13 +1298,20 @@
         <textarea
           id="message"
           bind:this={composer}
-          bind:value={draft}
+          value={draft}
+          oninput={updateDraft}
           onkeydown={keydown}
           rows="1"
           placeholder={config.labels.placeholder}
-          aria-describedby={describeShortcut(config.shortcuts.focusComposer)
-            ? "composer-help composer-shortcut-help"
-            : "composer-help"}></textarea>
+          aria-describedby={`${
+            describeShortcut(config.shortcuts.focusComposer)
+              ? "composer-help composer-shortcut-help"
+              : "composer-help"
+          }${
+            config.messageInput.maxLength !== null
+              ? " message-character-limit"
+              : ""
+          }`}></textarea>
 
         {#if config.attachments.enabled}
           <button
@@ -1300,6 +1395,22 @@
           </button>
         {/if}
       </div>
+      {#if config.messageInput.maxLength !== null && config.messageInput.showCharacterCount}
+        <p
+          class="character-count"
+          id="message-character-count"
+          aria-live="polite"
+        >
+          {[...draft].length} / {config.messageInput.maxLength}
+          {config.labels.characters}
+        </p>
+      {/if}
+      {#if config.messageInput.maxLength !== null}
+        <p class="sr-only" id="message-character-limit">
+          You can enter up to {config.messageInput.maxLength}
+          {config.labels.characters}.
+        </p>
+      {/if}
       <p id="composer-help" hidden>{config.labels.composerHelp}</p>
     </form>
 

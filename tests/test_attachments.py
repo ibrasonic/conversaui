@@ -7,7 +7,9 @@ from conversaui import (
     AttachmentInput,
     AttachmentUpload,
     Chat,
+    Labels,
     Message,
+    MessageInput,
 )
 
 
@@ -74,6 +76,27 @@ def test_attachment_handler_receives_validated_files_and_message() -> None:
     ]
     assert [upload.size for upload in uploads] == [17, 13]
     assert history == [Message(role="assistant", content="Ready")]
+
+
+def test_attachment_message_uses_the_configured_input_limit() -> None:
+    client = TestClient(
+        Chat(
+            reply,
+            attachments=AttachmentInput(handler=lambda message, files, history: "ok"),
+            message_input=MessageInput(max_length=5),
+        ).app
+    )
+
+    response = client.post(
+        "/api/attachments",
+        data={"message": "123456", "history": "[]"},
+        files={"attachments": ("lesson.txt", b"lesson", "text/plain")},
+    )
+
+    assert response.status_code == 422
+    assert response.json() == {
+        "error": "`message` cannot exceed 5 characters."
+    }
 
 
 def test_attachment_config_is_opt_in_and_serialized() -> None:
@@ -286,7 +309,7 @@ def test_attachment_input_rejects_unsafe_or_invalid_configuration() -> None:
         )
 
 
-def test_attachment_handler_errors_are_streamed_explicitly() -> None:
+def test_attachment_handler_errors_are_redacted() -> None:
     def handler(
         message: str,
         attachments: Sequence[AttachmentUpload],
@@ -307,4 +330,5 @@ def test_attachment_handler_errors_are_streamed_explicitly() -> None:
 
     assert response.status_code == 200
     assert "event: run_error" in response.text
-    assert '"message": "Document processor unavailable"' in response.text
+    assert Labels().backend_error in response.text
+    assert "Document processor unavailable" not in response.text

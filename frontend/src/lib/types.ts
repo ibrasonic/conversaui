@@ -4,12 +4,13 @@ export interface ChatMessage {
   id: string;
   role: MessageRole;
   content: string;
-  kind?: "text" | "voice";
+  kind?: "text" | "voice" | "form";
   audioUrl?: string;
   audioLabel?: string;
   durationSeconds?: number;
   delivery?: "sending" | "sent" | "error";
   attachments?: MessageAttachment[];
+  form?: ChatFormData;
 }
 
 export interface MessageAttachment {
@@ -39,6 +40,7 @@ export interface AppConfig {
   voice: VoiceConfig;
   attachments: AttachmentConfig;
   richContent: RichContentConfig;
+  messageInput: MessageInputConfig;
   conversationHistory: ConversationHistoryConfig;
   labels: Labels;
   shortcuts: Shortcuts;
@@ -76,6 +78,63 @@ export interface RichContentConfig {
   downloads: boolean;
   maxLinkPreviews: number;
   videoSeekSeconds: number;
+}
+
+export interface MessageInputConfig {
+  maxLength: number | null;
+  showCharacterCount: boolean;
+}
+
+export type FormFieldType =
+  | "text"
+  | "textarea"
+  | "email"
+  | "tel"
+  | "number"
+  | "combobox"
+  | "select"
+  | "radio"
+  | "checkbox"
+  | "checkbox_group"
+  | "date";
+
+export interface FormOption {
+  value: string;
+  label: string;
+}
+
+export interface FormFieldData {
+  name: string;
+  label: string;
+  type: FormFieldType;
+  required: boolean;
+  description: string;
+  placeholder: string;
+  options: FormOption[];
+  minLength: number | null;
+  maxLength: number | null;
+  minValue: number | null;
+  maxValue: number | null;
+  minDate: string | null;
+  maxDate: string | null;
+}
+
+export interface ChatFormData {
+  id: string;
+  name: string;
+  title: string;
+  description: string;
+  submitLabel: string;
+  successMessage: string;
+  fields: FormFieldData[];
+}
+
+export type FormValue = string | number | boolean | string[];
+
+export interface FormSubmitResult {
+  success: boolean;
+  submitted?: boolean;
+  fieldErrors?: Record<string, string>;
 }
 
 export interface ConversationHistoryConfig {
@@ -118,6 +177,9 @@ export interface Labels {
   enableSounds: string;
   copyMessage: string;
   copied: string;
+  characters: string;
+  errorTitle: string;
+  backendError: string;
   userName: string;
   composerHelp: string;
 }
@@ -140,6 +202,7 @@ export type StreamEventType =
   | "text_delta"
   | "audio_message"
   | "file_message"
+  | "form_message"
   | "run_finished"
   | "run_error";
 
@@ -159,5 +222,12 @@ export interface StreamEvent {
     filename?: string;
     size?: number;
     previewable?: boolean;
+    id?: string;
+    name?: string;
+    title?: string;
+    description?: string;
+    submitLabel?: string;
+    successMessage?: string;
+    fields?: FormFieldData[];
   };
 }
