@@ -17,6 +17,7 @@
     Mic,
     Palette,
     Paperclip,
+    Plug,
     Send,
     Square,
     TriangleAlert,
@@ -27,6 +28,7 @@
   } from "@lucide/svelte";
 
   import FileAttachment from "./lib/FileAttachment.svelte";
+  import ConnectorManager from "./lib/ConnectorManager.svelte";
   import FormMessage from "./lib/FormMessage.svelte";
   import LinkPreviews from "./lib/LinkPreviews.svelte";
   import MarkdownContent from "./lib/MarkdownContent.svelte";
@@ -81,6 +83,10 @@
       maxLength: null,
       showCharacterCount: false,
     },
+    connectors: {
+      enabled: false,
+      providers: [],
+    },
     conversationHistory: { enabled: false },
     labels: {
       conversation: "Conversation",
@@ -117,6 +123,29 @@
       errorTitle: "We're sorry—something went wrong.",
       backendError:
         "We couldn't complete your request right now. The issue has been recorded for the team. Please try again soon.",
+      addConnectors: "+ Add connectors",
+      connectors: "Connectors",
+      availableConnector: "Available connector",
+      connectorStatus: "Status",
+      connectorCapabilities: "Capabilities",
+      confirmationRequired: "Confirmation required",
+      connect: "Connect",
+      reconnect: "Reconnect",
+      manage: "Manage",
+      disconnect: "Disconnect",
+      cancel: "Cancel",
+      tryAgain: "Try again",
+      closeConnectors: "Close connectors",
+      disconnectConnector: "Disconnect {name}?",
+      disconnectWarning:
+        "The agent will no longer be able to use this connector until you connect it again.",
+      statusAvailable: "Available",
+      statusConnected: "Connected",
+      statusDisconnected: "Not connected",
+      statusReconnectRequired: "Reconnect required",
+      statusUnavailable: "Status unavailable",
+      statusLoading: "Checking status",
+      statusDisconnecting: "Disconnecting",
       userName: "You",
       composerHelp:
         "Press Enter to send. Press Shift and Enter for a new line.",
@@ -157,6 +186,8 @@
   let historySelect = $state<HTMLSelectElement>();
   let transcript = $state<HTMLElement>();
   let activeMedia = $state<MessageAttachment>();
+  let connectorManagerOpen = $state(false);
+  let connectedConnectorCount = $state(0);
   let controller = $state<AbortController>();
   let sounds = $state<SoundPlayer>();
   let recordingTimer: ReturnType<typeof setInterval> | undefined;
@@ -964,6 +995,23 @@
     </div>
 
     <div class="header-actions">
+      {#if config.connectors.enabled && config.connectors.providers.length}
+        <button
+          class="icon-button connector-trigger"
+          type="button"
+          aria-haspopup="dialog"
+          onclick={() => {
+            connectorManagerOpen = true;
+          }}
+        >
+          <Plug aria-hidden="true" size={19} />
+          <span>
+            {connectedConnectorCount
+              ? `${config.labels.connectors} · ${connectedConnectorCount}`
+              : config.labels.addConnectors}
+          </span>
+        </button>
+      {/if}
       {#if config.showThemePicker}
         <label class="theme-control">
           <span class="control-label">
@@ -1475,6 +1523,19 @@
       seekSeconds={config.richContent.videoSeekSeconds}
       onclose={() => {
         activeMedia = undefined;
+      }}
+    />
+  {/if}
+
+  {#if connectorManagerOpen}
+    <ConnectorManager
+      providers={config.connectors.providers}
+      labels={config.labels}
+      onconnectedcountchange={(count) => {
+        connectedConnectorCount = count;
+      }}
+      onclose={() => {
+        connectorManagerOpen = false;
       }}
     />
   {/if}

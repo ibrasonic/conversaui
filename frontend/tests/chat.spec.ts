@@ -555,6 +555,66 @@ test("has no automatically detectable accessibility violations", async ({
   expect(results.violations).toEqual([]);
 });
 
+test("keeps control boundaries distinct in every theme", async ({ page }) => {
+  await page.goto("/");
+  const themePicker = page.getByRole("combobox", { name: "Theme" });
+
+  for (const theme of [
+    "professional",
+    "midnight",
+    "ocean",
+    "forest",
+    "sunset",
+    "high-contrast",
+  ]) {
+    await themePicker.selectOption(theme);
+    const result = await page.locator(".app-shell").evaluate((shell) => {
+      const styles = getComputedStyle(shell);
+      const luminance = (color: string): number => {
+        const value = color.trim();
+        const hex = value.startsWith("#") ? value.slice(1) : "";
+        const expandedHex =
+          hex.length === 3
+            ? [...hex].map((character) => character.repeat(2)).join("")
+            : hex;
+        const channels = expandedHex
+          ? [0, 2, 4].map(
+              (index) =>
+                Number.parseInt(expandedHex.slice(index, index + 2), 16) / 255,
+            )
+          : (value.match(/[\d.]+/g) ?? [])
+              .slice(0, 3)
+              .map((channel) => Number(channel) / 255);
+        const [red, green, blue] = channels.map((channel) =>
+          channel <= 0.04045
+            ? channel / 12.92
+            : ((channel + 0.055) / 1.055) ** 2.4,
+        );
+        return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+      };
+      const contrast = (first: string, second: string): number => {
+        const values = [luminance(first), luminance(second)].sort(
+          (left, right) => right - left,
+        );
+        return (values[0] + 0.05) / (values[1] + 0.05);
+      };
+      const border = styles.getPropertyValue("--border");
+      const backgrounds = ["--canvas", "--surface", "--surface-muted"].map(
+        (token) => styles.getPropertyValue(token),
+      );
+      return {
+        colors: [border, ...backgrounds],
+        ratios: backgrounds.map((background) => contrast(border, background)),
+      };
+    });
+
+    expect(
+      Math.min(...result.ratios),
+      `${theme}: ${result.colors.join(", ")}`,
+    ).toBeGreaterThanOrEqual(3);
+  }
+});
+
 test("keeps the complete composer visible on a mobile viewport", async ({
   page,
 }) => {
@@ -710,6 +770,187 @@ test("shows a customer-safe message without exposing backend errors", async ({
   await expect(
     page.getByText("Provider account internal diagnostic must stay private"),
   ).toHaveCount(0);
+});
+
+test("manages connector status and confirms disconnect accessibly", async ({
+  page,
+}) => {
+  await page.route("**/api/config", async (route) => {
+    const response = await route.fetch();
+    const config = (await response.json()) as Record<string, unknown>;
+    await route.fulfill({
+      response,
+      json: {
+        ...config,
+        connectors: {
+          enabled: true,
+          providers: [
+            {
+              id: "gmail",
+              name: "Gmail",
+              description: "Search email and create drafts.",
+              icon: "mail",
+              statusEndpoint: "/connectors/gmail/status",
+              connectUrl: "/connectors/gmail/connect",
+              manageUrl: "/connectors/gmail/manage",
+              disconnectEndpoint: "/connectors/gmail/disconnect",
+              capabilities: [
+                {
+                  id: "search_email",
+                  name: "Search email",
+                  description: "Find messages in the connected account.",
+                  requiresConfirmation: false,
+                },
+                {
+                  id: "send_email",
+                  name: "Send email",
+                  description: "",
+                  requiresConfirmation: true,
+                },
+              ],
+              privacyNotice:
+                "Authorization and credentials are managed by the application.",
+            },
+          ],
+        },
+      },
+    });
+  });
+  await page.route("**/connectors/gmail/status", async (route) => {
+    await route.fulfill({
+      json: {
+        state: "connected",
+        accountLabel: "i***@example.com",
+      },
+    });
+  });
+  let disconnectRequests = 0;
+  await page.route("**/connectors/gmail/disconnect", async (route) => {
+    disconnectRequests += 1;
+    expect(route.request().method()).toBe("POST");
+    if (disconnectRequests === 1) {
+      await route.fulfill({
+        status: 503,
+        json: { error: "private provider failure" },
+      });
+    } else {
+      await route.fulfill({ json: { state: "disconnected" } });
+    }
+  });
+  await page.goto("/");
+
+  const trigger = page.getByRole("button", { name: "+ Add connectors" });
+  await trigger.click();
+  const dialog = page.getByRole("dialog", { name: "Connectors" });
+  await expect(dialog).toBeVisible();
+  const picker = dialog.getByRole("combobox", {
+    name: "Available connector",
+  });
+  await expect(picker).toBeFocused();
+  await expect(dialog.getByText("Status: Connected")).toBeVisible();
+  await expect(dialog.getByText("i***@example.com")).toBeVisible();
+  await expect(dialog.getByText("Search email", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("Confirmation required")).toBeVisible();
+
+  const accessibilityScanResults = await new AxeBuilder({ page })
+    .include(".connector-dialog")
+    .analyze();
+  expect(accessibilityScanResults.violations).toEqual([]);
+
+  const disconnect = dialog.getByRole("button", { name: "Disconnect" });
+  await disconnect.click();
+  const confirmation = page.getByRole("alertdialog", {
+    name: "Disconnect Gmail?",
+  });
+  await expect(confirmation).toBeVisible();
+  const cancel = confirmation.getByRole("button", { name: "Cancel" });
+  await expect(cancel).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(confirmation).toHaveCount(0);
+  await expect(disconnect).toBeFocused();
+
+  await disconnect.click();
+  await confirmation.getByRole("button", { name: "Disconnect" }).click();
+  await expect(confirmation).toBeVisible();
+  await expect(confirmation.getByRole("alert")).toContainText(
+    "We couldn't complete your request right now.",
+  );
+  await expect(confirmation.getByText("private provider failure")).toHaveCount(
+    0,
+  );
+  await expect(cancel).toBeFocused();
+  await cancel.click();
+  await expect(confirmation).toHaveCount(0);
+  await expect(dialog.getByText("Status: Connected")).toBeVisible();
+  await expect(dialog.getByText("i***@example.com")).toBeVisible();
+
+  await disconnect.click();
+  await confirmation.getByRole("button", { name: "Disconnect" }).click();
+  await expect(confirmation).toHaveCount(0);
+  await expect(dialog.getByText("Status: Not connected")).toBeVisible();
+  await expect(
+    dialog.getByRole("button", { name: "Connect", exact: true }),
+  ).toBeVisible();
+  expect(disconnectRequests).toBe(2);
+
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+});
+
+test("shows status unavailable and retries without claiming disconnection", async ({
+  page,
+}) => {
+  await page.route("**/api/config", async (route) => {
+    const response = await route.fetch();
+    const config = (await response.json()) as Record<string, unknown>;
+    await route.fulfill({
+      response,
+      json: {
+        ...config,
+        connectors: {
+          enabled: true,
+          providers: [
+            {
+              id: "calendar",
+              name: "Calendar",
+              description: "View course sessions.",
+              icon: "calendar",
+              statusEndpoint: "/connectors/calendar/status",
+              connectUrl: "/connectors/calendar/connect",
+              manageUrl: null,
+              disconnectEndpoint: null,
+              capabilities: [],
+              privacyNotice: "Managed by the application.",
+            },
+          ],
+        },
+      },
+    });
+  });
+  let requests = 0;
+  await page.route("**/connectors/calendar/status", async (route) => {
+    requests += 1;
+    if (requests === 1) {
+      await route.fulfill({ status: 503, json: { error: "private detail" } });
+    } else {
+      await route.fulfill({ json: { state: "available" } });
+    }
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "+ Add connectors" }).click();
+
+  const dialog = page.getByRole("dialog", { name: "Connectors" });
+  await expect(dialog.getByText("Status: Status unavailable")).toBeVisible();
+  await expect(dialog.getByText("private detail")).toHaveCount(0);
+  await expect(
+    dialog.getByRole("button", { name: "Connect", exact: true }),
+  ).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Try again" }).click();
+  await expect(dialog.getByText("Status: Available")).toBeVisible();
+  await expect(
+    dialog.getByRole("button", { name: "Connect", exact: true }),
+  ).toBeVisible();
 });
 
 test("disables decorative motion when reduced motion is requested", async ({

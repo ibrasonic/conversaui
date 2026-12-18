@@ -13,6 +13,12 @@ from conversaui.config import (
     VoiceInput,
     VoiceNote,
 )
+from conversaui.connectors import (
+    CONNECTOR_ICONS,
+    Connector,
+    ConnectorCapability,
+    Connectors,
+)
 from conversaui.forms import (
     ChatForm,
     FormField,
@@ -26,12 +32,16 @@ from conversaui.protocol import Event, EventType, Message
 from conversaui.theme import Theme
 
 __all__ = [
+    "CONNECTOR_ICONS",
     "AttachmentInput",
     "AttachmentUpload",
     "AudioUpload",
     "Chat",
     "ChatFile",
     "ChatForm",
+    "Connector",
+    "ConnectorCapability",
+    "Connectors",
     "Conversation",
     "ConversationHistory",
     "Event",
@@ -52,5 +62,5 @@ __all__ = [
     "VoiceInput",
     "VoiceNote",
 ]
-__version__ = "1.4.0"
+__version__ = "1.5.0"
 

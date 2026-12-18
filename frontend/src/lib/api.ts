@@ -1,10 +1,18 @@
 import type {
   AppConfig,
   Conversation,
+  ConnectorStatus,
   HistoryMessage,
   StreamEvent,
   FormValue,
 } from "./types";
+
+const connectorStates = new Set([
+  "available",
+  "connected",
+  "disconnected",
+  "reconnect_required",
+]);
 
 export class FormValidationError extends Error {
   readonly fieldErrors: Record<string, string>;
@@ -36,6 +44,80 @@ export async function getConversations(): Promise<Conversation[]> {
     );
   }
   return response.json() as Promise<Conversation[]>;
+}
+
+export async function getConnectorStatus(
+  endpoint: string,
+): Promise<ConnectorStatus> {
+  const response = await fetch(endpoint, {
+    headers: { Accept: "application/json" },
+  });
+  if (!response.ok) {
+    throw new Error(`Connector status request failed with ${response.status}.`);
+  }
+  return parseConnectorStatus(await response.json());
+}
+
+export async function disconnectConnector(
+  endpoint: string,
+): Promise<ConnectorStatus> {
+  const response = await fetch(endpoint, {
+    method: "POST",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+    },
+    body: "{}",
+  });
+  if (!response.ok) {
+    throw new Error(
+      `Connector disconnect request failed with ${response.status}.`,
+    );
+  }
+  const status = parseConnectorStatus(await response.json());
+  if (status.state !== "disconnected") {
+    throw new Error(
+      "Connector disconnect response did not confirm disconnection.",
+    );
+  }
+  return status;
+}
+
+export function navigateToConnector(url: string): void {
+  const destination = new URL(url, window.location.href);
+  if (
+    !["http:", "https:"].includes(destination.protocol) ||
+    destination.username ||
+    destination.password ||
+    destination.hash
+  ) {
+    throw new Error("Connector navigation URL is not safe.");
+  }
+  window.location.assign(destination.href);
+}
+
+function parseConnectorStatus(value: unknown): ConnectorStatus {
+  if (!value || typeof value !== "object") {
+    throw new Error("Connector status response must be an object.");
+  }
+  const record = value as Record<string, unknown>;
+  if (typeof record.state !== "string" || !connectorStates.has(record.state)) {
+    throw new Error("Connector status response has an unknown state.");
+  }
+  if (
+    record.accountLabel !== undefined &&
+    (typeof record.accountLabel !== "string" ||
+      !record.accountLabel.trim() ||
+      record.accountLabel.length > 200)
+  ) {
+    throw new Error("Connector account label is invalid.");
+  }
+  return {
+    state: record.state as ConnectorStatus["state"],
+    ...(typeof record.accountLabel === "string"
+      ? { accountLabel: record.accountLabel }
+      : {}),
+  };
 }
 
 export async function streamChat(

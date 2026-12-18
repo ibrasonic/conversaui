@@ -34,14 +34,14 @@ The following features are not part of the 1.0 compatibility promise:
 - Expiring single-use submissions delivered privately to developer callbacks
 - No model-generated schemas and no submitted values in model conversation history
 
-## Planned connector management
+## 1.5 — Connector management
 
-Connector management will be an optional presentation and transport feature for
+Connector management is an optional presentation and transport feature for
 applications that integrate services such as Gmail, Google Calendar, Drive, Slack,
-or Notion. ConversaUI will show and manage connection state without becoming an
+or Notion. ConversaUI shows and manages connection state without becoming an
 OAuth provider, credential vault, or agent-tool runtime.
 
-### Proposed Python API
+### Python API
 
 Applications will register trusted display metadata and backend URLs:
 
@@ -76,8 +76,8 @@ ui.Chat(
 )
 ```
 
-ConversaUI will request safe status data and invoke developer-provided connection
-URLs. It will not call provider SDKs, perform OAuth exchanges, process callbacks,
+ConversaUI requests safe status data and invokes developer-provided connection
+URLs. It does not call provider SDKs, perform OAuth exchanges, process callbacks,
 identify users, or store connection state.
 
 Operational functions such as `gmail.search_email()` and `gmail.create_draft()`, or
@@ -210,17 +210,17 @@ Connection authorization and action approval remain separate. For example, conne
 Gmail may allow a backend tool to create a draft, but sending that draft can still
 require a specific user confirmation.
 
-### Delivery plan
+### Delivered scope
 
-1. Define immutable connector, capability, and safe status types.
-2. Define the generic status and disconnect HTTP contracts.
-3. Validate configured connector identifiers, URLs, metadata, and capabilities.
-4. Build the accessible connector-management interface and responsive states.
-5. Add Python, protocol, browser, focus, keyboard, and axe regression tests.
-6. Publish a reference backend example that demonstrates the HTTP contract while
-   keeping OAuth, credentials, provider APIs, and agent tools outside ConversaUI.
-7. Integrate confirmation-required capability labels with the future structured
-   tool-call and approval-request UI.
+- Immutable connector, capability, and status contracts
+- Validated identifiers, URLs, metadata, built-in icons, and capabilities
+- Accessible responsive manager, lifecycle states, retry, and disconnect confirmation
+- Python, protocol, browser, focus, keyboard, and axe regression tests
+- Deterministic reference endpoints that require no OAuth, credentials, providers,
+  or agent tools
+
+Confirmation-required capability labels are present now. Integrating them with a
+future structured tool-call and approval-request UI remains a separate roadmap item.
 
 Dynamic plugin execution, password collection, browser-cookie import, a connector
 marketplace, credential storage, OAuth implementation, provider SDKs, MCP clients,

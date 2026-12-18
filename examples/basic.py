@@ -1,4 +1,44 @@
+from starlette.exceptions import HTTPException
+from starlette.requests import Request
+from starlette.responses import JSONResponse, RedirectResponse
+from starlette.routing import Route
+
 import conversaui as ui
+
+connector_states = {"calendar": False, "drive": True}
+connector_accounts = {
+    "calendar": "l***@example.com",
+    "drive": "c***@example.com",
+}
+
+
+def connector_id(request: Request) -> str:
+    identifier = request.path_params["connector_id"]
+    if identifier not in connector_states:
+        raise HTTPException(status_code=404)
+    return identifier
+
+
+async def connector_status(request: Request) -> JSONResponse:
+    identifier = connector_id(request)
+    if connector_states[identifier]:
+        return JSONResponse(
+            {
+                "state": "connected",
+                "accountLabel": connector_accounts[identifier],
+            }
+        )
+    return JSONResponse({"state": "available"})
+
+
+async def connect_connector(request: Request) -> RedirectResponse:
+    connector_states[connector_id(request)] = True
+    return RedirectResponse("/", status_code=303)
+
+
+async def disconnect_connector(request: Request) -> JSONResponse:
+    connector_states[connector_id(request)] = False
+    return JSONResponse({"state": "disconnected"})
 
 
 def handle_registration(submission):
@@ -117,7 +157,7 @@ def load_conversations():
     ]
 
 
-ui.Chat(
+chat = ui.Chat(
     reply,
     title="My assistant",
     theme="ocean",
@@ -125,6 +165,40 @@ ui.Chat(
         handler=handle_voice_note,
     ),
     attachments=ui.AttachmentInput(handler=handle_attachments),
+    connectors=ui.Connectors(
+        [
+            ui.Connector(
+                "calendar",
+                "Academy calendar",
+                "View upcoming lessons and course events.",
+                icon="calendar",
+                status_endpoint="/connectors/calendar/status",
+                connect_url="/connectors/calendar/connect",
+                disconnect_endpoint="/connectors/calendar/disconnect",
+                capabilities=[
+                    ui.ConnectorCapability(
+                        "view_events",
+                        "View course events",
+                    )
+                ],
+            ),
+            ui.Connector(
+                "drive",
+                "Course drive",
+                "Find approved course files and learning resources.",
+                icon="drive",
+                status_endpoint="/connectors/drive/status",
+                connect_url="/connectors/drive/connect",
+                disconnect_endpoint="/connectors/drive/disconnect",
+                capabilities=[
+                    ui.ConnectorCapability(
+                        "find_resources",
+                        "Find course resources",
+                    )
+                ],
+            ),
+        ]
+    ),
     conversation_history=ui.ConversationHistory(load_conversations),
     shortcuts=ui.Shortcuts(
         focus_composer="Alt+E",
@@ -134,5 +208,26 @@ ui.Chat(
         copy_last_message="Control+Shift+C",
         next_theme="Alt+T",
     ),
-).launch()
+)
+
+chat.app.router.routes[-1:-1] = [
+    Route(
+        "/connectors/{connector_id:str}/status",
+        connector_status,
+        methods=["GET"],
+    ),
+    Route(
+        "/connectors/{connector_id:str}/connect",
+        connect_connector,
+        methods=["GET"],
+    ),
+    Route(
+        "/connectors/{connector_id:str}/disconnect",
+        disconnect_connector,
+        methods=["POST"],
+    ),
+]
+
+if __name__ == "__main__":
+    chat.launch()
 

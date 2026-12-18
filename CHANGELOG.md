@@ -3,6 +3,33 @@
 All notable changes to ConversaUI are documented here. The project follows
 [Semantic Versioning](https://semver.org/).
 
+## 1.5.0 — 2026-12-18
+
+### Added
+
+- Added immutable `Connector`, `ConnectorCapability`, and `Connectors` APIs with
+  validated identifiers, bounded metadata, trusted built-in icons, unique
+  capabilities, and safe lifecycle URLs.
+- Added an optional header connector manager with a native connector combobox,
+  textual states, masked account labels, capabilities, privacy notices, connected
+  count, status retry, and connect, reconnect, manage, and disconnect actions.
+- Added a separate accessible disconnect confirmation alert dialog with cancel-first
+  focus, Escape handling, focus restoration, duplicate-request prevention, and
+  customer-safe errors.
+- Added generic status and disconnect response validation plus a deterministic local
+  connector lifecycle example.
+
+### Security
+
+- Connector URLs reject unsupported protocols, protocol-relative paths, embedded
+  credentials, and fragments, and navigation requires explicit user activation.
+- Unknown or malformed lifecycle states are rejected. Status failures are never
+  presented as disconnected, and failed disconnects preserve the last known
+  connection state.
+- Backend lifecycle error bodies are never rendered to visitors.
+- OAuth, credentials, provider SDKs, connector ownership, CSRF protection, tool
+  authorization, MCP, and agent-tool execution remain application responsibilities.
+
 ## 1.4.0 — 2026-12-18
 
 ### Added

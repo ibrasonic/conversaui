@@ -41,6 +41,7 @@ export interface AppConfig {
   attachments: AttachmentConfig;
   richContent: RichContentConfig;
   messageInput: MessageInputConfig;
+  connectors: ConnectorsConfig;
   conversationHistory: ConversationHistoryConfig;
   labels: Labels;
   shortcuts: Shortcuts;
@@ -83,6 +84,50 @@ export interface RichContentConfig {
 export interface MessageInputConfig {
   maxLength: number | null;
   showCharacterCount: boolean;
+}
+
+export type ConnectorIcon =
+  | "calendar"
+  | "cloud"
+  | "database"
+  | "drive"
+  | "link"
+  | "mail"
+  | "message"
+  | "notebook"
+  | "plug";
+
+export interface ConnectorCapabilityConfig {
+  id: string;
+  name: string;
+  description: string;
+  requiresConfirmation: boolean;
+}
+
+export interface ConnectorConfig {
+  id: string;
+  name: string;
+  description: string;
+  icon: ConnectorIcon;
+  statusEndpoint: string;
+  connectUrl: string;
+  manageUrl: string | null;
+  disconnectEndpoint: string | null;
+  capabilities: ConnectorCapabilityConfig[];
+  privacyNotice: string;
+}
+
+export interface ConnectorsConfig {
+  enabled: boolean;
+  providers: ConnectorConfig[];
+}
+
+export type ConnectorState =
+  "available" | "connected" | "disconnected" | "reconnect_required";
+
+export interface ConnectorStatus {
+  state: ConnectorState;
+  accountLabel?: string;
 }
 
 export type FormFieldType =
@@ -180,6 +225,28 @@ export interface Labels {
   characters: string;
   errorTitle: string;
   backendError: string;
+  addConnectors: string;
+  connectors: string;
+  availableConnector: string;
+  connectorStatus: string;
+  connectorCapabilities: string;
+  confirmationRequired: string;
+  connect: string;
+  reconnect: string;
+  manage: string;
+  disconnect: string;
+  cancel: string;
+  tryAgain: string;
+  closeConnectors: string;
+  disconnectConnector: string;
+  disconnectWarning: string;
+  statusAvailable: string;
+  statusConnected: string;
+  statusDisconnected: string;
+  statusReconnectRequired: string;
+  statusUnavailable: string;
+  statusLoading: string;
+  statusDisconnecting: string;
   userName: string;
   composerHelp: string;
 }

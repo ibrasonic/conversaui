@@ -38,6 +38,21 @@ durable storage, encryption at rest, consent records, or delivery guarantees.
 Applications must add those controls at their own boundary. Do not collect passwords,
 payment-card details, secrets, or other authentication material through chat forms.
 
+Connector configuration contains display metadata and lifecycle URLs only.
+ConversaUI does not perform OAuth, process callbacks, identify users, store
+connection state, receive credentials, call provider SDKs, or execute agent tools.
+Configured connector URLs reject unsupported protocols, embedded credentials, and
+fragments. Browser lifecycle responses are strictly validated, and private error
+bodies are replaced with the configured customer-safe message.
+
+Applications must authenticate and authorize connector routes, enforce per-user
+connector ownership, protect state-changing endpoints against CSRF, validate OAuth
+state and PKCE, request minimal scopes, encrypt and rotate tokens, revoke provider
+access on disconnect, and keep status and account labels free of secrets. A masked
+label is display text, not an authorization decision. Connection authorization must
+remain separate from approval for sensitive tool actions, and connected-service data
+must be treated as untrusted input subject to prompt-injection defenses.
+
 Application-handler and conversation-loader exceptions are logged server-side with
 their run context but are replaced in browser responses with the configurable
 `Labels.backend_error` message. Do not include secrets or unnecessary personal data

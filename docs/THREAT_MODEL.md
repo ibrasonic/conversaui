@@ -32,6 +32,15 @@ configuration are trusted, while browser requests and uploaded files are untrust
   protection.
 - Submitted form values are passed only to the configured application callback and
   are excluded from visible messages and model conversation history.
+- Connector configuration is restricted to bounded display metadata, trusted
+  built-in icons, capabilities, and validated root-relative or HTTP(S) lifecycle
+  URLs without embedded credentials or fragments.
+- Connector status and disconnect responses accept only known public states.
+  Lifecycle failures expose only customer-safe text, status failures are not treated
+  as disconnection, and failed disconnects preserve the last known state.
+- Connector navigation requires explicit user activation. ConversaUI does not
+  perform OAuth, process callbacks, store credentials or connection state, invoke
+  provider SDKs, or execute tools.
 - Application errors are logged server-side with run context while browser responses
   receive only a configurable customer-safe message.
 
@@ -46,6 +55,14 @@ purpose and consent notices, secure persistence and delivery, field-level access
 control, retention and deletion policies, and protection for downstream services.
 ConversaUI forms are not suitable for passwords, payment-card details, API keys, or
 other authentication secrets.
+
+Applications using connectors must authenticate and authorize every lifecycle route,
+enforce connector ownership, protect state changes against CSRF, validate OAuth
+state and PKCE, request minimal provider scopes, encrypt and rotate tokens, revoke
+provider access on disconnect, and avoid returning secrets in status or account
+labels. Connecting an account does not authorize every agent action. Applications
+must separately enforce tool permissions, confirmations, rate limits, audit records,
+and prompt-injection defenses for connected-service data.
 
 Applications that process or retain attachments must additionally provide parser sandboxing,
 per-user quotas, storage isolation, retention and deletion policies, privacy notices,

@@ -175,6 +175,80 @@ remain responsible for authentication, authorization, CSRF/origin policy,
 rate-limiting, consent records, persistence, encryption, retention, deletion, and
 email or course-registration delivery.
 
+## Connector management
+
+Applications can add an accessible connector manager for services owned by their
+backend:
+
+```python
+ui.Chat(
+    reply,
+    connectors=ui.Connectors(
+        [
+            ui.Connector(
+                "gmail",
+                "Gmail",
+                "Search email and create drafts.",
+                icon="mail",
+                status_endpoint="/connectors/gmail/status",
+                connect_url="/connectors/gmail/connect",
+                manage_url="/connectors/gmail/manage",
+                disconnect_endpoint="/connectors/gmail/disconnect",
+                capabilities=[
+                    ui.ConnectorCapability("search_email", "Search email"),
+                    ui.ConnectorCapability(
+                        "send_email",
+                        "Send email",
+                        requires_confirmation=True,
+                    ),
+                ],
+            )
+        ]
+    ),
+).launch()
+```
+
+The header button is hidden when connectors are not configured. When enabled, it
+opens a modal manager with a native connector combobox, textual connection states,
+optional backend-masked account labels, capability and confirmation notices, and
+keyboard-accessible connect, reconnect, manage, retry, and disconnect actions.
+Disconnect uses a separate confirmation alert dialog.
+
+The application owns every lifecycle endpoint. A status endpoint returns:
+
+```json
+{
+  "state": "connected",
+  "accountLabel": "i***@example.com"
+}
+```
+
+`state` must be `available`, `connected`, `disconnected`, or
+`reconnect_required`. `accountLabel` is optional and should already be masked. A
+disconnect endpoint accepts `POST` with an empty JSON object and must explicitly
+confirm completion:
+
+```json
+{
+  "state": "disconnected"
+}
+```
+
+Status failures are shown as `Status unavailable`, never as disconnected. Lifecycle
+error bodies are not displayed to visitors. Connector URLs must be root-relative or
+absolute HTTP(S) URLs without credentials or fragments; navigation occurs only after
+the user activates an action.
+
+ConversaUI does not perform OAuth, process callbacks, store credentials or tokens,
+identify users, call provider SDKs, expose agent tools, or implement MCP. Applications
+must authenticate and authorize lifecycle routes, enforce connector ownership and
+CSRF/origin policy, validate OAuth state and PKCE, request minimal scopes, encrypt and
+revoke credentials, and separately authorize each agent tool action. Connecting an
+account is not approval for every action.
+
+See [`examples/basic.py`](examples/basic.py) for deterministic local endpoints that
+demonstrate the contract without real accounts or credentials.
+
 ## Customer-safe backend errors
 
 Provider, agent, voice, attachment, form, generated-media, and conversation-loader

@@ -52,6 +52,7 @@ from conversaui.config import (
     VoiceInput,
     VoiceNote,
 )
+from conversaui.connectors import Connectors
 from conversaui.forms import (
     ChatForm,
     FormSettings,
@@ -104,6 +105,7 @@ class Chat:
         rich_content: RichContent | None = None,
         message_input: MessageInput | None = None,
         form_settings: FormSettings | None = None,
+        connectors: Connectors | None = None,
         conversation_history: ConversationHistory | None = None,
         labels: Labels | None = None,
         show_theme_picker: bool = True,
@@ -121,6 +123,7 @@ class Chat:
         self.rich_content = rich_content or RichContent()
         self.message_input = message_input or MessageInput()
         self.form_settings = form_settings or FormSettings()
+        self.connectors = connectors
         self.conversation_history = conversation_history
         self.labels = labels or Labels()
         self.show_theme_picker = show_theme_picker
@@ -229,6 +232,11 @@ class Chat:
                 ),
                 "richContent": self.rich_content.to_dict(),
                 "messageInput": self.message_input.to_dict(),
+                "connectors": (
+                    self.connectors.to_dict()
+                    if self.connectors
+                    else {"enabled": False, "providers": []}
+                ),
                 "conversationHistory": {
                     "enabled": self.conversation_history is not None,
                 },

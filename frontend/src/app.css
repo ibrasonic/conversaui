@@ -46,7 +46,7 @@ button {
   --surface-muted: #f7f9fc;
   --text: #172033;
   --text-muted: #526079;
-  --border: #c7d0df;
+  --border: #778399;
   --primary: #2457d6;
   --primary-hover: #1944b5;
   --primary-text: #ffffff;
@@ -74,7 +74,7 @@ button {
   --surface-muted: #1b253b;
   --text: #f3f6ff;
   --text-muted: #b9c3d8;
-  --border: #3a4763;
+  --border: #667493;
   --primary: #8ba7ff;
   --primary-hover: #a9bcff;
   --primary-text: #101629;
@@ -91,7 +91,7 @@ button {
   --surface-muted: #f1fbfc;
   --text: #12363e;
   --text-muted: #42656d;
-  --border: #a8cdd3;
+  --border: #668d94;
   --primary: #006d77;
   --primary-hover: #005963;
   --primary-text: #ffffff;
@@ -105,7 +105,7 @@ button {
   --surface-muted: #f5faf6;
   --text: #183527;
   --text-muted: #4a6757;
-  --border: #b5cdbd;
+  --border: #708d7a;
   --primary: #216e45;
   --primary-hover: #175838;
   --primary-text: #ffffff;
@@ -119,7 +119,7 @@ button {
   --surface-muted: #fff9f5;
   --text: #3f2720;
   --text-muted: #76564c;
-  --border: #dec2b7;
+  --border: #9b7568;
   --primary: #b54708;
   --primary-hover: #923a08;
   --primary-text: #ffffff;
@@ -1055,10 +1055,21 @@ button:disabled {
 
   .header-actions {
     align-items: stretch;
+    flex-wrap: wrap;
+  }
+
+  .connector-trigger {
+    flex: 1 0 100%;
+    justify-content: center;
   }
 
   .theme-control {
+    min-width: 0;
     flex: 1;
+  }
+
+  .theme-control select {
+    width: 100%;
   }
 
   .transcript {
