@@ -204,6 +204,10 @@ class Labels:
     open_conversation: str = "Open conversation"
     empty_title: str = "Start a conversation"
     empty_description: str = "Type a message below. Your conversation will appear here."
+    suggested_prompts: str = "Suggested prompts"
+    suggested_prompts_description: str = (
+        "Selecting a suggestion sends it immediately."
+    )
     message: str = "Message"
     placeholder: str = "Type your message"
     send: str = "Send message"

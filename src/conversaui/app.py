@@ -67,6 +67,7 @@ from conversaui.handlers import (
 )
 from conversaui.media import ChatFile
 from conversaui.protocol import Event, EventType, Message
+from conversaui.suggestions import SuggestedPrompt, validate_suggested_prompts
 from conversaui.theme import BUILT_IN_THEMES, Theme
 
 logger = logging.getLogger(__name__)
@@ -106,10 +107,12 @@ class Chat:
         message_input: MessageInput | None = None,
         form_settings: FormSettings | None = None,
         connectors: Connectors | None = None,
+        suggested_prompts: Sequence[SuggestedPrompt] = (),
         conversation_history: ConversationHistory | None = None,
         labels: Labels | None = None,
         show_theme_picker: bool = True,
         show_copy_button: bool = True,
+        show_sound_toggle: bool = True,
         shortcuts: Shortcuts | None = None,
     ) -> None:
         self.handler = handler
@@ -124,10 +127,15 @@ class Chat:
         self.message_input = message_input or MessageInput()
         self.form_settings = form_settings or FormSettings()
         self.connectors = connectors
+        self.suggested_prompts = validate_suggested_prompts(
+            suggested_prompts,
+            message_max_length=self.message_input.max_length,
+        )
         self.conversation_history = conversation_history
         self.labels = labels or Labels()
         self.show_theme_picker = show_theme_picker
         self.show_copy_button = show_copy_button
+        self.show_sound_toggle = show_sound_toggle
         self.shortcuts = shortcuts or Shortcuts()
         self._generated_audio: OrderedDict[str, VoiceNote] = OrderedDict()
         self._generated_files: OrderedDict[str, ChatFile] = OrderedDict()
@@ -198,6 +206,7 @@ class Chat:
                 "themes": BUILT_IN_THEMES,
                 "showThemePicker": self.show_theme_picker,
                 "showCopyButton": self.show_copy_button,
+                "showSoundToggle": self.show_sound_toggle,
                 "logo": "/assets/brand/logo" if self.logo else None,
                 "sounds": {
                     name: {
@@ -237,6 +246,9 @@ class Chat:
                     if self.connectors
                     else {"enabled": False, "providers": []}
                 ),
+                "suggestedPrompts": [
+                    prompt.to_dict() for prompt in self.suggested_prompts
+                ],
                 "conversationHistory": {
                     "enabled": self.conversation_history is not None,
                 },

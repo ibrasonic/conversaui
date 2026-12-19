@@ -53,6 +53,41 @@ and provider. Applications that require an exact token budget must enforce it in
 their backend with the tokenizer for the selected model. A character limit still
 reduces accidental prompt size and unnecessary token use.
 
+## Suggested prompts
+
+Applications can help users begin a conversation with trusted developer-defined
+suggestions:
+
+```python
+ui.Chat(
+    reply,
+    suggested_prompts=[
+        ui.SuggestedPrompt(
+            "Explore available courses",
+            "What courses are currently available?",
+        ),
+        ui.SuggestedPrompt(
+            "Choose a learning path",
+            "Help me choose a learning path based on my experience.",
+        ),
+    ],
+).launch()
+```
+
+The visible label and exact message are both shown so users know what will be sent.
+Activating a suggestion sends its message immediately through the same chat pipeline
+as a manually entered message; it does not place text in the composer for review.
+Suggestions appear only while the conversation is empty and the composer has no
+draft or selected attachments. They disappear as soon as a message is sent.
+
+ConversaUI supports at most eight unique suggestions. Labels can contain up to 100
+characters, prompts can contain up to 2,000 characters, and every prompt must also
+fit the configured `MessageInput.max_length`.
+Suggested messages receive the same server validation, history handling, sounds,
+focus behavior, error handling, and duplicate-request protection as typed messages.
+Applications that impose account allowances must enforce them in the backend for
+both suggested and manually entered messages.
+
 ## Secure form messages
 
 Handlers can return a trusted developer-defined form as a normal assistant message.
@@ -303,6 +338,21 @@ ui.Chat(
 ConversaUI includes default sent, received, error, recording-start, and
 recording-stop sounds. Pass `Sounds(...)` only when you want to replace the
 defaults with your own sound set.
+
+The visible sound toggle is enabled by default whenever sounds are configured. Hide
+it without disabling sound playback with:
+
+```python
+ui.Chat(
+    reply,
+    show_sound_toggle=False,
+).launch()
+```
+
+Applications that hide this control while retaining sounds are responsible for
+providing another discoverable way to disable non-essential audio when their
+accessibility requirements call for one. Pass `sounds={}` to disable both sound
+playback and the toggle.
 
 Built-in themes are `professional`, `midnight`, `ocean`, `forest`, `sunset`,
 and `high-contrast`.

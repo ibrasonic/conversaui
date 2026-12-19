@@ -165,6 +165,24 @@ chat = ui.Chat(
         handler=handle_voice_note,
     ),
     attachments=ui.AttachmentInput(handler=handle_attachments),
+    suggested_prompts=[
+        ui.SuggestedPrompt(
+            "Explore available courses",
+            "What courses are currently available?",
+        ),
+        ui.SuggestedPrompt(
+            "Learn about AI agents",
+            "How do AI agents work?",
+        ),
+        ui.SuggestedPrompt(
+            "Register for a course",
+            "I want to register for a course.",
+        ),
+        ui.SuggestedPrompt(
+            "Contact the team",
+            "I want to contact the team.",
+        ),
+    ],
     connectors=ui.Connectors(
         [
             ui.Connector(

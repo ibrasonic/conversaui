@@ -18,7 +18,7 @@ The following features are not part of the 1.0 compatibility promise:
 
 - Structured tool calls, results, errors, and approval requests
 - Citations, rich document previews, and code artifacts
-- Suggested prompts, feedback, retry, edit, and conversation branching
+- Feedback, retry, edit, and conversation branching
 - AG-UI conformance and published protocol JSON Schema
 - WebSocket and bidirectional live-audio connectors
 - FastAPI mounting helpers
@@ -228,3 +228,13 @@ and agent-tool execution are explicitly outside the initial scope.
 
 Roadmap items are accepted only when they preserve the UI-only boundary and meet the
 project's accessibility requirements.
+
+## 1.6 — Suggested prompts and UI flexibility
+
+- Trusted immutable Python configuration with separate visible labels and messages
+- Immediate explicit sending through the standard chat pipeline
+- Empty-state-only presentation that does not overwrite drafts or attachments
+- Matching message limits, server validation, sounds, focus, errors, and history
+- Responsive keyboard and screen-reader-accessible controls
+- Independent visibility control for the sound toggle
+- Clear attachment guidance positioned beneath the complete composer controls

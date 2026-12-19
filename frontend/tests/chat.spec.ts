@@ -53,6 +53,43 @@ test("keeps focus and announces a completed response", async ({ page }) => {
   );
 });
 
+test("sends a suggested prompt immediately through the chat pipeline", async ({
+  page,
+}) => {
+  let chatRequests = 0;
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname === "/api/chat") chatRequests += 1;
+  });
+  await page.goto("/");
+
+  const suggestions = page.getByRole("region", {
+    name: "Suggested prompts",
+  });
+  await expect(suggestions).toHaveAccessibleDescription(
+    "Selecting a suggestion sends it immediately.",
+  );
+  const suggestion = suggestions.getByRole("button", {
+    name: /Explore available courses/,
+  });
+  await expect(suggestion).toContainText(
+    "What courses are currently available?",
+  );
+
+  await suggestion.click();
+
+  await expect(
+    page.getByText("What courses are currently available?", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("You said: What courses are currently available?", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(suggestions).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "Message" })).toHaveValue("");
+  expect(chatRequests).toBe(1);
+});
+
 test("does not steal focus from the message list when a response completes", async ({
   page,
 }) => {
@@ -87,6 +124,28 @@ test("does not steal focus from the message list when a response completes", asy
   await expect(userMessage).toBeFocused();
 });
 
+test("can hide the sound toggle without disabling configured sounds", async ({
+  page,
+}) => {
+  await page.route("**/api/config", async (route) => {
+    const response = await route.fetch();
+    const config = (await response.json()) as Record<string, unknown>;
+    expect(config.sounds).toBeTruthy();
+    await route.fulfill({
+      response,
+      json: {
+        ...config,
+        showSoundToggle: false,
+      },
+    });
+  });
+  await page.goto("/");
+
+  await expect(page.getByRole("button", { name: "Mute sounds" })).toHaveCount(
+    0,
+  );
+});
+
 test("copies each text message without replacing the message announcement", async ({
   context,
   page,
@@ -115,7 +174,22 @@ test("selects, removes, and sends safe attachments with Alt+A", async ({
   await page.goto("/");
   const attachButton = page.getByRole("button", { name: "Attach files" });
   await expect(attachButton).toHaveAccessibleDescription(
-    /Keyboard shortcut: Alt plus A\./,
+    /Accepted files: Image, Video, PDF, Text\. Maximum 3 files, 10 MB each, and 20 MB combined\..*Keyboard shortcut: Alt plus A\./,
+  );
+  const attachmentHelp = page.getByText(
+    "Accepted files: Image, Video, PDF, Text. Maximum 3 files, 10 MB each, and 20 MB combined.",
+    { exact: true },
+  );
+  const composerRow = page.locator(".composer-row");
+  await expect(attachmentHelp).toBeVisible();
+  const [composerRowBox, attachmentHelpBox] = await Promise.all([
+    composerRow.boundingBox(),
+    attachmentHelp.boundingBox(),
+  ]);
+  expect(composerRowBox).not.toBeNull();
+  expect(attachmentHelpBox).not.toBeNull();
+  expect(attachmentHelpBox!.y).toBeGreaterThanOrEqual(
+    composerRowBox!.y + composerRowBox!.height,
   );
 
   const chooserPromise = page.waitForEvent("filechooser");

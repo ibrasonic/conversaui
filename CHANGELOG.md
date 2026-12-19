@@ -3,6 +3,24 @@
 All notable changes to ConversaUI are documented here. The project follows
 [Semantic Versioning](https://semver.org/).
 
+## 1.6.0 — 2026-12-19
+
+### Added
+
+- Added immutable developer-defined `SuggestedPrompt` configuration with bounded,
+  unique labels and messages that must respect the configured message-length limit.
+- Added responsive accessible suggested-prompt controls to the pristine empty state.
+  Activating a suggestion sends it immediately through the normal chat pipeline and
+  hides the suggestions without placing text in the composer.
+- Added `show_sound_toggle` so applications can hide the visible sound control
+  independently of configured sound playback.
+
+### Changed
+
+- Moved the visible attachment constraints below the composer controls and rewrote
+  them as concise accepted-type and size guidance while preserving their
+  screen-reader association with the attachment button.
+
 ## 1.5.0 — 2026-12-18
 
 ### Added

@@ -53,8 +53,10 @@ def test_config() -> None:
     assert response.json()["theme"] == "ocean"
     assert response.json()["themeTokens"] == {}
     assert response.json()["showCopyButton"] is True
+    assert response.json()["showSoundToggle"] is True
     assert response.json()["voice"] == {"enabled": False}
     assert response.json()["attachments"] == {"enabled": False}
+    assert response.json()["suggestedPrompts"] == []
     assert response.json()["conversationHistory"] == {"enabled": False}
 
 
@@ -267,6 +269,15 @@ def test_copy_button_can_be_hidden() -> None:
     response = client.get("/api/config")
 
     assert response.json()["showCopyButton"] is False
+
+
+def test_sound_toggle_can_be_hidden_without_disabling_sounds() -> None:
+    client = TestClient(Chat(reply, show_sound_toggle=False).app)
+
+    config = client.get("/api/config").json()
+
+    assert config["showSoundToggle"] is False
+    assert config["sounds"]
 
 
 def test_audio_handler_receives_raw_recording() -> None:

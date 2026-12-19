@@ -65,6 +65,7 @@
     themes: ["professional"],
     showThemePicker: true,
     showCopyButton: true,
+    showSoundToggle: true,
     logo: null,
     sounds: {},
     voice: { enabled: false },
@@ -87,6 +88,7 @@
       enabled: false,
       providers: [],
     },
+    suggestedPrompts: [],
     conversationHistory: { enabled: false },
     labels: {
       conversation: "Conversation",
@@ -95,6 +97,9 @@
       emptyTitle: "Start a conversation",
       emptyDescription:
         "Type a message below. Your conversation will appear here.",
+      suggestedPrompts: "Suggested prompts",
+      suggestedPromptsDescription:
+        "Selecting a suggestion sends it immediately.",
       message: "Message",
       placeholder: "Type your message",
       send: "Send message",
@@ -226,6 +231,22 @@
     const attachments = [...selectedAttachments];
     if ((!text && !attachments.length) || generating) return;
 
+    draft = "";
+    selectedAttachments = [];
+    if (attachmentPicker) attachmentPicker.value = "";
+    await sendChatMessage(text, attachments);
+  }
+
+  async function submitSuggestedPrompt(prompt: string): Promise<void> {
+    if (generating) return;
+    await sendChatMessage(prompt, []);
+  }
+
+  async function sendChatMessage(
+    text: string,
+    attachments: File[],
+  ): Promise<void> {
+    if ((!text && !attachments.length) || generating) return;
     const history = historyMessages();
     const userMessage: ChatMessage = {
       id: crypto.randomUUID(),
@@ -252,9 +273,6 @@
     announceMessage(
       `${config.labels.userName}: ${messageAccessibleContent(userMessage)}`,
     );
-    draft = "";
-    selectedAttachments = [];
-    if (attachmentPicker) attachmentPicker.value = "";
     sounds?.play("sent");
     await focusComposer();
     const result = await receiveResponse(
@@ -697,11 +715,11 @@
       .map(attachmentTypeLabel)
       .filter((value, index, values) => values.indexOf(value) === index)
       .join(", ");
-    return `Up to ${config.attachments.maxFiles} files, ${formatFileSize(
+    return `Accepted files: ${types}. Maximum ${config.attachments.maxFiles} files, ${formatFileSize(
       config.attachments.maxFileSize ?? 0,
-    )} each and ${formatFileSize(
+    )} each, and ${formatFileSize(
       config.attachments.maxTotalSize ?? 0,
-    )} total. ${types}.`;
+    )} combined.`;
   }
 
   function keydown(event: KeyboardEvent): void {
@@ -1031,7 +1049,7 @@
         </label>
       {/if}
 
-      {#if Object.keys(config.sounds).length}
+      {#if config.showSoundToggle && Object.keys(config.sounds).length}
         <button
           class="icon-button"
           type="button"
@@ -1098,6 +1116,40 @@
             </div>
             <h2>{config.labels.emptyTitle}</h2>
             <p>{config.labels.emptyDescription}</p>
+            {#if config.suggestedPrompts.length && !draft.trim() && !selectedAttachments.length}
+              <section
+                class="suggested-prompts"
+                aria-labelledby="suggested-prompts-title"
+                aria-describedby="suggested-prompts-description"
+              >
+                <h3 id="suggested-prompts-title">
+                  {config.labels.suggestedPrompts}
+                </h3>
+                <p id="suggested-prompts-description">
+                  {config.labels.suggestedPromptsDescription}
+                </p>
+                <ul>
+                  {#each config.suggestedPrompts as suggestion (suggestion.label)}
+                    <li>
+                      <button
+                        type="button"
+                        disabled={generating}
+                        onclick={() =>
+                          void submitSuggestedPrompt(suggestion.prompt)}
+                      >
+                        <Send aria-hidden="true" size={17} />
+                        <span>
+                          <strong>{suggestion.label}</strong>
+                          {#if suggestion.prompt !== suggestion.label}
+                            <span>{suggestion.prompt}</span>
+                          {/if}
+                        </span>
+                      </button>
+                    </li>
+                  {/each}
+                </ul>
+              </section>
+            {/if}
           </div>
         {/if}
 
@@ -1338,9 +1390,6 @@
             {/each}
           </ul>
         {/if}
-        <p class="attachment-help" id="attachment-help">
-          {attachmentHelp()}
-        </p>
       {/if}
       <div class="composer-row">
         <textarea
@@ -1443,6 +1492,11 @@
           </button>
         {/if}
       </div>
+      {#if config.attachments.enabled}
+        <p class="attachment-help" id="attachment-help">
+          {attachmentHelp()}
+        </p>
+      {/if}
       {#if config.messageInput.maxLength !== null && config.messageInput.showCharacterCount}
         <p
           class="character-count"

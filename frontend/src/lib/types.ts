@@ -35,6 +35,7 @@ export interface AppConfig {
   themes: string[];
   showThemePicker: boolean;
   showCopyButton: boolean;
+  showSoundToggle: boolean;
   logo: string | null;
   sounds: Record<string, SoundConfig>;
   voice: VoiceConfig;
@@ -42,6 +43,7 @@ export interface AppConfig {
   richContent: RichContentConfig;
   messageInput: MessageInputConfig;
   connectors: ConnectorsConfig;
+  suggestedPrompts: SuggestedPromptConfig[];
   conversationHistory: ConversationHistoryConfig;
   labels: Labels;
   shortcuts: Shortcuts;
@@ -84,6 +86,11 @@ export interface RichContentConfig {
 export interface MessageInputConfig {
   maxLength: number | null;
   showCharacterCount: boolean;
+}
+
+export interface SuggestedPromptConfig {
+  label: string;
+  prompt: string;
 }
 
 export type ConnectorIcon =
@@ -198,6 +205,8 @@ export interface Labels {
   openConversation: string;
   emptyTitle: string;
   emptyDescription: string;
+  suggestedPrompts: string;
+  suggestedPromptsDescription: string;
   message: string;
   placeholder: string;
   send: string;
