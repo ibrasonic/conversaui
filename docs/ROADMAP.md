@@ -26,6 +26,14 @@ The following features are not part of the 1.0 compatibility promise:
 - Embeddable web component and floating widget
 - Internationalization and right-to-left layouts
 
+## 1.7 — Discoverable slash commands
+
+- Trusted immutable Python configuration with validated commands and descriptions
+- Case-insensitive composer filtering without a separate execution protocol
+- Accessible listbox semantics, result announcements, and retained editor focus
+- Arrow, Home, End, Enter, Escape, pointer, and touch operation
+- Standard message validation, history, sounds, errors, and backend allowances
+
 ## 1.4 — Bounded input and structured forms
 
 - Configurable composer character limits with browser and server enforcement

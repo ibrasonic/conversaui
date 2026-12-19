@@ -208,6 +208,12 @@ class Labels:
     suggested_prompts_description: str = (
         "Selecting a suggestion sends it immediately."
     )
+    slash_commands: str = "Available commands"
+    slash_commands_description: str = (
+        "Use Up and Down Arrow to navigate. Press Enter to send the selected "
+        "command. Press Escape to close."
+    )
+    slash_commands_hint: str = "Type slash to browse available commands."
     message: str = "Message"
     placeholder: str = "Type your message"
     send: str = "Send message"

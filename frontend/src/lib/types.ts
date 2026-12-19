@@ -44,6 +44,7 @@ export interface AppConfig {
   messageInput: MessageInputConfig;
   connectors: ConnectorsConfig;
   suggestedPrompts: SuggestedPromptConfig[];
+  slashCommands: SlashCommandConfig[];
   conversationHistory: ConversationHistoryConfig;
   labels: Labels;
   shortcuts: Shortcuts;
@@ -91,6 +92,11 @@ export interface MessageInputConfig {
 export interface SuggestedPromptConfig {
   label: string;
   prompt: string;
+}
+
+export interface SlashCommandConfig {
+  command: string;
+  description: string;
 }
 
 export type ConnectorIcon =
@@ -207,6 +213,9 @@ export interface Labels {
   emptyDescription: string;
   suggestedPrompts: string;
   suggestedPromptsDescription: string;
+  slashCommands: string;
+  slashCommandsDescription: string;
+  slashCommandsHint: string;
   message: string;
   placeholder: string;
   send: string;

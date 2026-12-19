@@ -99,15 +99,17 @@ registration_form = ui.ChatForm(
 def reply(message, history):
     if message == "Backend error":
         raise RuntimeError("Provider account internal diagnostic must stay private")
-    if message == "Register for a course":
+    if message in {"Register for a course", "/register"}:
         return registration_form
-    if message == "Send a file":
+    if message in {"Send a file", "/file"}:
         return ui.ChatFile(
             b"Temporary assistant file",
             filename="assistant-note.txt",
             content_type="text/plain",
             label="Assistant note",
         )
+    if message == "/help":
+        return "Use the available commands to register or request a demonstration file."
     if message.startswith("# Course"):
         return message
     return f"You said: {message}"
@@ -182,6 +184,11 @@ chat = ui.Chat(
             "Contact the team",
             "I want to contact the team.",
         ),
+    ],
+    slash_commands=[
+        ui.SlashCommand("/register", "Open the course registration form"),
+        ui.SlashCommand("/help", "Explain the available demonstration commands"),
+        ui.SlashCommand("/file", "Request a temporary demonstration file"),
     ],
     connectors=ui.Connectors(
         [

@@ -713,6 +713,100 @@ select {
   align-items: end;
 }
 
+.composer-input {
+  position: relative;
+  min-width: 0;
+}
+
+.slash-command-menu {
+  position: absolute;
+  z-index: 20;
+  right: 0;
+  bottom: calc(100% + 8px);
+  left: 0;
+  max-height: min(360px, 52vh);
+  overflow: auto;
+  padding: 10px;
+  text-align: left;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+}
+
+.slash-command-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 2px 4px 5px;
+}
+
+.slash-command-heading strong {
+  color: var(--text);
+}
+
+.slash-command-heading span {
+  min-width: 1.75rem;
+  padding: 2px 7px;
+  color: var(--primary-text);
+  font-size: 0.76rem;
+  font-weight: 780;
+  text-align: center;
+  background: var(--primary);
+  border-radius: 999px;
+}
+
+.slash-command-menu > p {
+  margin: 0;
+  padding: 0 4px 9px;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+
+.slash-command-menu [role="listbox"] {
+  display: grid;
+  gap: 4px;
+}
+
+.slash-command-menu [role="option"] {
+  display: grid;
+  width: 100%;
+  min-height: 48px;
+  grid-template-columns: minmax(100px, auto) minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+  padding: 9px 10px;
+  color: var(--text);
+  text-align: left;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 9px;
+}
+
+.slash-command-menu [role="option"]:hover,
+.slash-command-menu [role="option"][aria-selected="true"] {
+  background: var(--primary-soft);
+  border-color: var(--primary);
+}
+
+.slash-command-menu code {
+  color: var(--primary-text);
+  font: inherit;
+  font-weight: 800;
+  background: var(--primary);
+  border-radius: 7px;
+  padding: 4px 7px;
+}
+
+.slash-command-menu [role="option"] span {
+  min-width: 0;
+  color: var(--text-muted);
+  font-size: 0.88rem;
+  line-height: 1.35;
+}
+
 textarea {
   width: 100%;
   min-height: 48px;
@@ -1167,7 +1261,7 @@ button:disabled {
     grid-template-columns: 1fr;
   }
 
-  .composer-row textarea,
+  .composer-row .composer-input,
   .composer-row .primary-button {
     grid-column: 1 / -1;
   }
@@ -1219,6 +1313,8 @@ button:disabled {
   .icon-button,
   .attachment-button,
   .voice-button,
+  .slash-command-menu,
+  .slash-command-menu [role="option"],
   select,
   textarea,
   .message,

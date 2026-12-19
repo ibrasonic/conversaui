@@ -88,6 +88,46 @@ focus behavior, error handling, and duplicate-request protection as typed messag
 Applications that impose account allowances must enforce them in the backend for
 both suggested and manually entered messages.
 
+## Slash commands
+
+Applications can expose trusted commands without requiring users to know or remember
+them:
+
+```python
+ui.Chat(
+    reply,
+    slash_commands=[
+        ui.SlashCommand(
+            "/register",
+            "Open the course registration form",
+        ),
+        ui.SlashCommand(
+            "/contact",
+            "Contact the team",
+        ),
+    ],
+).launch()
+```
+
+Typing `/` in the composer opens the available command list. Additional characters
+filter it case-insensitively. Up and Down Arrow move through results, Home and End
+move to the first and last result, Escape closes the list without clearing the
+draft, and Enter sends the selected command immediately through the standard chat
+pipeline. Pointer and touch activation send the same exact command. The composer
+retains focus while the list is operated.
+
+Commands must start with `/` followed by a lowercase letter and may contain lowercase
+letters, numbers, hyphens, and underscores. ConversaUI supports at most 20 unique
+commands. Commands can contain up to 50 characters, descriptions up to 200
+characters, and every command must fit `MessageInput.max_length`.
+
+Slash commands are discoverable messages, not a separate execution or authorization
+system. The configured command is delivered to the application handler exactly like
+typed text. Applications must still authenticate users, authorize sensitive actions,
+validate state, and enforce account allowances in the backend. Deterministic commands
+such as `/courses`, `/register`, or `/contact` can be routed before an AI provider so
+they do not consume model tokens.
+
 ## Secure form messages
 
 Handlers can return a trusted developer-defined form as a normal assistant message.

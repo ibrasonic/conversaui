@@ -3,6 +3,16 @@
 All notable changes to ConversaUI are documented here. The project follows
 [Semantic Versioning](https://semver.org/).
 
+## 1.7.0 — 2026-12-19
+
+### Added
+
+- Added immutable developer-defined `SlashCommand` configuration with bounded,
+  validated command names and descriptions that respect the composer message limit.
+- Added an accessible composer command list that opens for `/`, filters as the user
+  types, supports Arrow, Home, End, Enter, and Escape, retains editor focus, and
+  sends activated commands through the normal chat pipeline.
+
 ## 1.6.0 — 2026-12-19
 
 ### Added

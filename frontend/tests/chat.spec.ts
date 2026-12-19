@@ -90,6 +90,75 @@ test("sends a suggested prompt immediately through the chat pipeline", async ({
   expect(chatRequests).toBe(1);
 });
 
+test("discovers, filters, and sends slash commands from the composer", async ({
+  page,
+}) => {
+  let chatRequests = 0;
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname === "/api/chat") chatRequests += 1;
+  });
+  await page.goto("/");
+
+  const composer = page.getByRole("textbox", { name: "Message" });
+  await composer.fill("/");
+  const commandList = page.getByRole("listbox", {
+    name: "Available commands",
+  });
+  await expect(commandList).toHaveAccessibleDescription(
+    "Use Up and Down Arrow to navigate. Press Enter to send the selected command. Press Escape to close.",
+  );
+  await expect(commandList.getByRole("option")).toHaveCount(3);
+  await expect(commandList.getByRole("option").first()).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(composer).toHaveAccessibleDescription(
+    /Type slash to browse available commands\./,
+  );
+
+  const accessibility = await new AxeBuilder({ page })
+    .include(".composer")
+    .analyze();
+  expect(accessibility.violations).toEqual([]);
+
+  await composer.press("ArrowDown");
+  await expect(commandList.getByRole("option").nth(1)).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await composer.press("Escape");
+  await expect(commandList).toHaveCount(0);
+  await expect(composer).toHaveValue("/");
+
+  await composer.fill("/reg");
+  await expect(commandList.getByRole("option")).toHaveCount(1);
+  await expect(commandList.getByRole("option")).toContainText("/register");
+
+  await composer.fill("/");
+  await composer.press("ArrowDown");
+  await composer.press("Enter");
+
+  await expect(page.getByText("/help", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText(
+      "Use the available commands to register or request a demonstration file.",
+      { exact: true },
+    ),
+  ).toBeVisible();
+  await expect(commandList).toHaveCount(0);
+  await expect(composer).toHaveValue("");
+  await expect(composer).toBeFocused();
+  expect(chatRequests).toBe(1);
+
+  await composer.fill("/reg");
+  await commandList.getByRole("option", { name: /\/register/ }).click();
+  await expect(
+    page.getByRole("form", { name: "Register for the course" }),
+  ).toBeVisible();
+  await expect(composer).toBeFocused();
+  expect(chatRequests).toBe(2);
+});
+
 test("does not steal focus from the message list when a response completes", async ({
   page,
 }) => {

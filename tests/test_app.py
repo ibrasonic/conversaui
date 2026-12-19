@@ -57,6 +57,7 @@ def test_config() -> None:
     assert response.json()["voice"] == {"enabled": False}
     assert response.json()["attachments"] == {"enabled": False}
     assert response.json()["suggestedPrompts"] == []
+    assert response.json()["slashCommands"] == []
     assert response.json()["conversationHistory"] == {"enabled": False}
 
 

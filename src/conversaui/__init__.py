@@ -29,6 +29,7 @@ from conversaui.forms import (
 )
 from conversaui.media import ChatFile
 from conversaui.protocol import Event, EventType, Message
+from conversaui.slash_commands import SlashCommand
 from conversaui.suggestions import SuggestedPrompt
 from conversaui.theme import Theme
 
@@ -57,6 +58,7 @@ __all__ = [
     "MessageInput",
     "RichContent",
     "Shortcuts",
+    "SlashCommand",
     "Sound",
     "Sounds",
     "SuggestedPrompt",
@@ -64,5 +66,5 @@ __all__ = [
     "VoiceInput",
     "VoiceNote",
 ]
-__version__ = "1.6.0"
+__version__ = "1.7.0"
 

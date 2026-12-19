@@ -67,6 +67,7 @@ from conversaui.handlers import (
 )
 from conversaui.media import ChatFile
 from conversaui.protocol import Event, EventType, Message
+from conversaui.slash_commands import SlashCommand, validate_slash_commands
 from conversaui.suggestions import SuggestedPrompt, validate_suggested_prompts
 from conversaui.theme import BUILT_IN_THEMES, Theme
 
@@ -108,6 +109,7 @@ class Chat:
         form_settings: FormSettings | None = None,
         connectors: Connectors | None = None,
         suggested_prompts: Sequence[SuggestedPrompt] = (),
+        slash_commands: Sequence[SlashCommand] = (),
         conversation_history: ConversationHistory | None = None,
         labels: Labels | None = None,
         show_theme_picker: bool = True,
@@ -129,6 +131,10 @@ class Chat:
         self.connectors = connectors
         self.suggested_prompts = validate_suggested_prompts(
             suggested_prompts,
+            message_max_length=self.message_input.max_length,
+        )
+        self.slash_commands = validate_slash_commands(
+            slash_commands,
             message_max_length=self.message_input.max_length,
         )
         self.conversation_history = conversation_history
@@ -248,6 +254,9 @@ class Chat:
                 ),
                 "suggestedPrompts": [
                     prompt.to_dict() for prompt in self.suggested_prompts
+                ],
+                "slashCommands": [
+                    command.to_dict() for command in self.slash_commands
                 ],
                 "conversationHistory": {
                     "enabled": self.conversation_history is not None,

@@ -46,6 +46,10 @@
   import { attachmentTypeLabel, formatFileSize } from "./lib/format";
   import { extractLinks, markdownToText } from "./lib/markdown";
   import { describeShortcut, matchesShortcut } from "./lib/shortcuts";
+  import {
+    filterSlashCommands,
+    moveSlashCommandIndex,
+  } from "./lib/slashCommands";
   import { SoundPlayer } from "./lib/sound";
   import type {
     AppConfig,
@@ -89,6 +93,7 @@
       providers: [],
     },
     suggestedPrompts: [],
+    slashCommands: [],
     conversationHistory: { enabled: false },
     labels: {
       conversation: "Conversation",
@@ -100,6 +105,10 @@
       suggestedPrompts: "Suggested prompts",
       suggestedPromptsDescription:
         "Selecting a suggestion sends it immediately.",
+      slashCommands: "Available commands",
+      slashCommandsDescription:
+        "Use Up and Down Arrow to navigate. Press Enter to send the selected command. Press Escape to close.",
+      slashCommandsHint: "Type slash to browse available commands.",
       message: "Message",
       placeholder: "Type your message",
       send: "Send message",
@@ -186,6 +195,8 @@
   let recordingSeconds = $state(0);
   let selectedAttachments = $state<File[]>([]);
   let copiedMessageId = $state<string>();
+  let activeSlashCommandIndex = $state(0);
+  let slashMenuDismissed = $state(false);
   let composer = $state<HTMLTextAreaElement>();
   let attachmentPicker = $state<HTMLInputElement>();
   let historySelect = $state<HTMLSelectElement>();
@@ -200,6 +211,16 @@
   const voiceRecorder = new VoiceRecorder();
   const voiceUrls = new Set<string>();
   const fileUrls = new Set<string>();
+  const matchingSlashCommands = $derived(
+    filterSlashCommands(config.slashCommands, draft),
+  );
+  const slashMenuOpen = $derived(
+    !slashMenuDismissed &&
+      !generating &&
+      !recording &&
+      !selectedAttachments.length &&
+      matchingSlashCommands.length > 0,
+  );
 
   onMount(async () => {
     try {
@@ -240,6 +261,14 @@
   async function submitSuggestedPrompt(prompt: string): Promise<void> {
     if (generating) return;
     await sendChatMessage(prompt, []);
+  }
+
+  async function submitSlashCommand(command: string): Promise<void> {
+    if (generating) return;
+    draft = "";
+    slashMenuDismissed = true;
+    activeSlashCommandIndex = 0;
+    await sendChatMessage(command, []);
   }
 
   async function sendChatMessage(
@@ -723,6 +752,35 @@
   }
 
   function keydown(event: KeyboardEvent): void {
+    if (!event.isComposing && slashMenuOpen) {
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        activeSlashCommandIndex = moveSlashCommandIndex(
+          activeSlashCommandIndex,
+          event.key === "ArrowDown" ? 1 : -1,
+          matchingSlashCommands.length,
+        );
+        return;
+      }
+      if (event.key === "Home" || event.key === "End") {
+        event.preventDefault();
+        activeSlashCommandIndex =
+          event.key === "Home" ? 0 : matchingSlashCommands.length - 1;
+        return;
+      }
+      if (event.key === "Escape") {
+        event.preventDefault();
+        slashMenuDismissed = true;
+        return;
+      }
+      if (event.key === "Enter" && !event.shiftKey) {
+        event.preventDefault();
+        const selected = matchingSlashCommands[activeSlashCommandIndex];
+        if (selected) void submitSlashCommand(selected.command);
+        return;
+      }
+    }
+
     if (
       !event.isComposing &&
       matchesShortcut(event, config.shortcuts.sendMessage)
@@ -735,6 +793,8 @@
   function updateDraft(event: Event): void {
     const input = event.currentTarget as HTMLTextAreaElement;
     const maxLength = config.messageInput.maxLength;
+    slashMenuDismissed = false;
+    activeSlashCommandIndex = 0;
     if (maxLength === null) {
       draft = input.value;
       return;
@@ -748,6 +808,10 @@
     draft = characters.slice(0, maxLength).join("");
     input.value = draft;
     status = `Message limited to ${maxLength} ${config.labels.characters}.`;
+  }
+
+  function slashCommandOptionId(index: number): string {
+    return `slash-command-option-${index}`;
   }
 
   function globalShortcut(event: KeyboardEvent): void {
@@ -1392,23 +1456,82 @@
         {/if}
       {/if}
       <div class="composer-row">
-        <textarea
-          id="message"
-          bind:this={composer}
-          value={draft}
-          oninput={updateDraft}
-          onkeydown={keydown}
-          rows="1"
-          placeholder={config.labels.placeholder}
-          aria-describedby={`${
-            describeShortcut(config.shortcuts.focusComposer)
-              ? "composer-help composer-shortcut-help"
-              : "composer-help"
-          }${
-            config.messageInput.maxLength !== null
-              ? " message-character-limit"
-              : ""
-          }`}></textarea>
+        <div class="composer-input">
+          <textarea
+            id="message"
+            bind:this={composer}
+            value={draft}
+            oninput={updateDraft}
+            onkeydown={keydown}
+            onfocus={() => {
+              slashMenuDismissed = false;
+            }}
+            onblur={() => {
+              slashMenuDismissed = true;
+            }}
+            rows="1"
+            placeholder={config.labels.placeholder}
+            aria-autocomplete={config.slashCommands.length ? "list" : undefined}
+            aria-haspopup={config.slashCommands.length ? "listbox" : undefined}
+            aria-controls={slashMenuOpen ? "slash-command-list" : undefined}
+            aria-activedescendant={slashMenuOpen
+              ? slashCommandOptionId(activeSlashCommandIndex)
+              : undefined}
+            aria-describedby={`${
+              describeShortcut(config.shortcuts.focusComposer)
+                ? "composer-help composer-shortcut-help"
+                : "composer-help"
+            }${
+              config.messageInput.maxLength !== null
+                ? " message-character-limit"
+                : ""
+            }`}></textarea>
+
+          {#if slashMenuOpen}
+            <section class="slash-command-menu">
+              <div class="slash-command-heading">
+                <strong id="slash-command-title">
+                  {config.labels.slashCommands}
+                </strong>
+                <span aria-hidden="true">{matchingSlashCommands.length}</span>
+              </div>
+              <p id="slash-command-description">
+                {config.labels.slashCommandsDescription}
+              </p>
+              <div
+                id="slash-command-list"
+                role="listbox"
+                aria-labelledby="slash-command-title"
+                aria-describedby="slash-command-description"
+              >
+                {#each matchingSlashCommands as command, index (command.command)}
+                  <button
+                    id={slashCommandOptionId(index)}
+                    type="button"
+                    role="option"
+                    tabindex="-1"
+                    aria-selected={index === activeSlashCommandIndex}
+                    onmouseenter={() => {
+                      activeSlashCommandIndex = index;
+                    }}
+                    onmousedown={(event) => {
+                      event.preventDefault();
+                    }}
+                    onclick={() => void submitSlashCommand(command.command)}
+                  >
+                    <code>{command.command}</code>
+                    <span>{command.description}</span>
+                  </button>
+                {/each}
+              </div>
+              <span class="sr-only" role="status">
+                {matchingSlashCommands.length}
+                {matchingSlashCommands.length === 1 ? "command" : "commands"}
+                available.
+              </span>
+            </section>
+          {/if}
+        </div>
 
         {#if config.attachments.enabled}
           <button
@@ -1513,7 +1636,12 @@
           {config.labels.characters}.
         </p>
       {/if}
-      <p id="composer-help" hidden>{config.labels.composerHelp}</p>
+      <p id="composer-help" hidden>
+        {config.labels.composerHelp}
+        {#if config.slashCommands.length}
+          {config.labels.slashCommandsHint}
+        {/if}
+      </p>
     </form>
 
     <div hidden>
