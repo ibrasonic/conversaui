@@ -755,9 +755,14 @@ test("records while held and sends on touchscreen release", async ({
     });
     HTMLMediaElement.prototype.play = function play(): Promise<void> {
       if (!this.muted && this.src.includes("recording_")) {
-        voiceEvents.push(
-          this.src.includes("recording_start") ? "sound-start" : "sound-stop",
-        );
+        const starting = this.src.includes("recording_start");
+        voiceEvents.push(starting ? "sound-start" : "sound-stop");
+        if (starting) {
+          queueMicrotask(() => {
+            voiceEvents.push("sound-start-ended");
+            this.dispatchEvent(new Event("ended"));
+          });
+        }
       }
       return Promise.resolve();
     };
@@ -864,7 +869,7 @@ test("records while held and sends on touchscreen release", async ({
   const voiceEvents = await page.evaluate(
     () => (window as typeof window & { voiceEvents: string[] }).voiceEvents,
   );
-  expect(voiceEvents.lastIndexOf("sound-start")).toBeLessThan(
+  expect(voiceEvents.lastIndexOf("sound-start-ended")).toBeLessThan(
     voiceEvents.lastIndexOf("recorder-start"),
   );
   expect(voiceEvents.lastIndexOf("recorder-stop")).toBeLessThan(

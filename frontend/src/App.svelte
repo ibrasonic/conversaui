@@ -592,7 +592,7 @@
     errorMessage = "";
     status = "Starting voice recording.";
     try {
-      await sounds?.play("recording_start");
+      await sounds?.playToEnd("recording_start");
       status = "Requesting microphone permission.";
       await voiceRecorder.start(config.voice.mimeTypes ?? []);
       recording = true;

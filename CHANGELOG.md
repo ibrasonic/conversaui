@@ -3,6 +3,14 @@
 All notable changes to ConversaUI are documented here. The project follows
 [Semantic Versioning](https://semver.org/).
 
+## 1.7.4 — 2026-12-28
+
+### Fixed
+
+- Microphone capture now waits for the recording-start cue to finish instead of
+  starting when audio playback merely begins, preventing mobile audio-session
+  ducking from lowering the cue.
+
 ## 1.7.3 — 2026-12-28
 
 ### Fixed

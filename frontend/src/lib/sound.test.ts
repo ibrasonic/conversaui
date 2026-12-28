@@ -73,4 +73,45 @@ describe("SoundPlayer", () => {
     expect(instances[0]?.currentTime).toBe(0);
     expect(instances[1]?.play).toHaveBeenCalledTimes(2);
   });
+
+  it("waits for the complete recording cue before resolving", async () => {
+    const listeners = new Map<string, EventListener>();
+
+    class FakeAudio {
+      preload = "";
+      volume = 1;
+      muted = false;
+      currentTime = 0;
+      duration = 0.4;
+      play = vi.fn().mockResolvedValue(undefined);
+      pause = vi.fn();
+
+      constructor(readonly src: string) {}
+
+      addEventListener(type: string, listener: EventListener): void {
+        listeners.set(type, listener);
+      }
+
+      removeEventListener(type: string): void {
+        listeners.delete(type);
+      }
+    }
+
+    vi.stubGlobal("Audio", FakeAudio);
+    const sounds = new SoundPlayer({
+      recording_start: { url: "/start.mp3", volume: 0.35 },
+    });
+    let completed = false;
+
+    const playback = sounds.playToEnd("recording_start").then(() => {
+      completed = true;
+    });
+    await Promise.resolve();
+    expect(completed).toBe(false);
+
+    listeners.get("ended")?.(new Event("ended"));
+    await playback;
+
+    expect(completed).toBe(true);
+  });
 });
