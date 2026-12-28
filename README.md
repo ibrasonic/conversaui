@@ -436,7 +436,17 @@ assistant voice-note transcripts should be visible.
 
 Response completion preserves the user's current focus. The composer keeps focus when
 the user remains there, but ConversaUI does not move focus back from the message list
-or another control.
+or another control. On touch-first devices, sending a message moves focus to the
+conversation instead, preventing the software keyboard from reopening when the
+response completes.
+
+The voice button supports both interaction styles. A tap toggles recording, while a
+touchscreen press-and-hold starts recording after a short hold and sends the voice
+note when released. Canceling the pointer gesture cancels the recording. Keyboard
+users retain the configured recording shortcut. On narrow screens, attachment,
+voice, and send controls remain beside the message field in a compact chat-style
+composer. Starting any voice note pauses every other playing voice note, so audio
+messages never overlap.
 
 Your text or voice handler can return a playable assistant voice note from any TTS
 backend. ConversaUI displays the audio; it does not generate speech:

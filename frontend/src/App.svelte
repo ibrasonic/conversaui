@@ -208,6 +208,12 @@
   let sounds = $state<SoundPlayer>();
   let recordingTimer: ReturnType<typeof setInterval> | undefined;
   let announcementTimer: ReturnType<typeof setTimeout> | undefined;
+  let voiceHoldTimer: ReturnType<typeof setTimeout> | undefined;
+  let voiceHoldStart: Promise<void> | undefined;
+  let voiceHoldPointerId: number | undefined;
+  let voiceHoldActivated = false;
+  let voiceHoldPending = $state(false);
+  let suppressVoiceClick = false;
   const voiceRecorder = new VoiceRecorder();
   const voiceUrls = new Set<string>();
   const fileUrls = new Set<string>();
@@ -240,6 +246,7 @@
   onDestroy(() => {
     clearRecordingTimer();
     if (announcementTimer) clearTimeout(announcementTimer);
+    if (voiceHoldTimer) clearTimeout(voiceHoldTimer);
     voiceRecorder.cancel();
     controller?.abort();
     window.removeEventListener("keydown", globalShortcut, true);
@@ -303,7 +310,13 @@
       `${config.labels.userName}: ${messageAccessibleContent(userMessage)}`,
     );
     sounds?.play("sent");
-    await focusComposer();
+    const focusComposerAfter = !usesTouchKeyboard();
+    if (focusComposerAfter) {
+      await focusComposer();
+    } else {
+      await tick();
+      transcript?.focus({ preventScroll: true });
+    }
     const result = await receiveResponse(
       (signal, onEvent) =>
         attachments.length
@@ -320,6 +333,7 @@
       attachments.length
         ? config.labels.sendingAttachments
         : "Assistant is responding.",
+      focusComposerAfter,
     );
     if (attachments.length) {
       const messageIndex = messages.findIndex(
@@ -542,6 +556,12 @@
     }
   }
 
+  function pauseOtherVoiceNotes(current: HTMLAudioElement): void {
+    transcript?.querySelectorAll<HTMLAudioElement>("audio").forEach((audio) => {
+      if (audio !== current && !audio.paused) audio.pause();
+    });
+  }
+
   function stop(): void {
     controller?.abort();
   }
@@ -604,6 +624,11 @@
       messages.push(voiceMessage);
       activeMessageIndex = messages.length - 1;
       announceMessage(`${config.labels.userName}: ${config.labels.voiceNote}`);
+      const focusComposerAfter = !usesTouchKeyboard();
+      if (!focusComposerAfter) {
+        await tick();
+        transcript?.focus({ preventScroll: true });
+      }
       const result = await receiveResponse(
         (signal, onEvent) =>
           streamVoiceNote(
@@ -615,6 +640,7 @@
           ),
         shouldScroll,
         config.labels.sendingVoiceNote,
+        focusComposerAfter,
       );
       const messageIndex = messages.findIndex(
         (message) => message.id === voiceMessage.id,
@@ -630,6 +656,74 @@
       status = `Voice note failed: ${errorMessage}`;
       sounds?.play("error");
     }
+  }
+
+  function cancelRecording(): void {
+    if (!recording) return;
+    recording = false;
+    clearRecordingTimer();
+    voiceRecorder.cancel();
+    status = "Recording canceled.";
+  }
+
+  function usesTouchKeyboard(): boolean {
+    return (
+      navigator.maxTouchPoints > 0 ||
+      window.matchMedia("(pointer: coarse)").matches
+    );
+  }
+
+  function voicePointerDown(event: PointerEvent): void {
+    if (
+      event.pointerType === "mouse" ||
+      event.button !== 0 ||
+      generating ||
+      recording
+    ) {
+      return;
+    }
+    event.preventDefault();
+    voiceHoldPointerId = event.pointerId;
+    voiceHoldActivated = false;
+    voiceHoldPending = true;
+    voiceHoldTimer = setTimeout(() => {
+      if (voiceHoldPointerId !== event.pointerId) return;
+      voiceHoldActivated = true;
+      voiceHoldPending = false;
+      suppressVoiceClick = true;
+      voiceHoldStart = startRecording();
+    }, 350);
+  }
+
+  async function voicePointerUp(event: PointerEvent): Promise<void> {
+    if (event.pointerId !== voiceHoldPointerId) return;
+    event.preventDefault();
+    if (voiceHoldTimer) clearTimeout(voiceHoldTimer);
+    voiceHoldPending = false;
+    voiceHoldPointerId = undefined;
+    if (!voiceHoldActivated) return;
+    await voiceHoldStart;
+    if (recording) await stopRecording();
+  }
+
+  async function voicePointerCancel(event: PointerEvent): Promise<void> {
+    if (event.pointerId !== voiceHoldPointerId) return;
+    event.preventDefault();
+    if (voiceHoldTimer) clearTimeout(voiceHoldTimer);
+    voiceHoldPending = false;
+    voiceHoldPointerId = undefined;
+    if (!voiceHoldActivated) return;
+    await voiceHoldStart;
+    cancelRecording();
+    suppressVoiceClick = false;
+  }
+
+  function voiceButtonClick(): void {
+    if (suppressVoiceClick) {
+      suppressVoiceClick = false;
+      return;
+    }
+    void (recording ? stopRecording() : startRecording());
   }
 
   async function copyMessage(message: ChatMessage): Promise<void> {
@@ -1276,6 +1370,7 @@
                   preload="metadata"
                   data-voice-message-id={message.id}
                   src={message.audioUrl}
+                  onplay={(event) => pauseOtherVoiceNotes(event.currentTarget)}
                   aria-label={`${message.audioLabel ?? message.content} from ${
                     message.role === "user"
                       ? config.labels.userName
@@ -1551,41 +1646,40 @@
         {/if}
 
         {#if config.voice.enabled}
-          {#if recording}
-            <button
-              class="voice-button recording-button"
-              type="button"
-              aria-pressed="true"
-              aria-describedby={describeShortcut(
-                config.shortcuts.toggleRecording,
-              )
-                ? "recording-shortcut-help"
-                : undefined}
-              onclick={() => void stopRecording()}
-            >
+          <button
+            class:recording-button={recording}
+            class:hold-pending={voiceHoldPending}
+            class="voice-button"
+            type="button"
+            disabled={generating}
+            aria-label={recording
+              ? config.labels.stopRecording
+              : config.labels.startRecording}
+            aria-pressed={recording}
+            aria-describedby={`recording-hold-help${
+              describeShortcut(config.shortcuts.toggleRecording)
+                ? " recording-shortcut-help"
+                : ""
+            }`}
+            onpointerdown={voicePointerDown}
+            onpointerup={(event) => void voicePointerUp(event)}
+            onpointercancel={(event) => void voicePointerCancel(event)}
+            oncontextmenu={(event) => {
+              if (usesTouchKeyboard()) event.preventDefault();
+            }}
+            onclick={voiceButtonClick}
+          >
+            {#if recording}
               <CircleStop aria-hidden="true" size={19} />
               <span>{config.labels.stopRecording}</span>
               <span class="recording-time" aria-hidden="true">
                 {recordingSeconds}s
               </span>
-            </button>
-          {:else}
-            <button
-              class="voice-button"
-              type="button"
-              disabled={generating}
-              aria-label={config.labels.startRecording}
-              aria-describedby={describeShortcut(
-                config.shortcuts.toggleRecording,
-              )
-                ? "recording-shortcut-help"
-                : undefined}
-              onclick={() => void startRecording()}
-            >
+            {:else}
               <Mic aria-hidden="true" size={19} />
               <span>{config.labels.startRecording}</span>
-            </button>
-          {/if}
+            {/if}
+          </button>
         {/if}
 
         {#if generating}
@@ -1672,6 +1766,11 @@
           Keyboard shortcut: {describeShortcut(
             config.shortcuts.toggleRecording,
           )}.
+        </span>
+      {/if}
+      {#if config.voice.enabled}
+        <span id="recording-hold-help">
+          On touchscreens, press and hold to record, then release to send.
         </span>
       {/if}
       {#if describeShortcut(config.shortcuts.stopResponse)}

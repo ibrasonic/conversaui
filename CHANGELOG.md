@@ -3,6 +3,24 @@
 All notable changes to ConversaUI are documented here. The project follows
 [Semantic Versioning](https://semver.org/).
 
+## 1.7.1 — 2026-12-28
+
+### Added
+
+- Added touchscreen press-and-hold voice recording that starts after a short
+  hold, sends on release, and cancels safely when the pointer gesture is
+  interrupted.
+- Added hidden assistive instructions for the hold-to-record interaction while
+  retaining tap toggling and configured keyboard shortcuts.
+
+### Changed
+
+- Touch-first devices now move focus to the conversation after text and voice
+  submissions so response completion does not reopen the software keyboard.
+- Voice-note playback now pauses any previously playing voice note.
+- The narrow-screen composer keeps attachment, microphone, and send controls
+  beside the message field in a compact chat-style row.
+
 ## 1.7.0 — 2026-12-19
 
 ### Added

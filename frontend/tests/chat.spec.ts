@@ -53,6 +53,28 @@ test("keeps focus and announces a completed response", async ({ page }) => {
   );
 });
 
+test("does not reopen the touch keyboard when a response completes", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "maxTouchPoints", {
+      configurable: true,
+      value: 1,
+    });
+  });
+  await page.goto("/");
+
+  const composer = page.getByRole("textbox", { name: "Message" });
+  await composer.fill("Hello from a touchscreen");
+  await page.getByRole("button", { name: "Send message" }).click();
+
+  await expect(
+    page.getByText("You said: Hello from a touchscreen", { exact: true }),
+  ).toBeVisible();
+  await expect(page.locator(".transcript")).toBeFocused();
+  await expect(composer).not.toBeFocused();
+});
+
 test("sends a suggested prompt immediately through the chat pipeline", async ({
   page,
 }) => {
@@ -590,7 +612,9 @@ test("sends and displays a voice note with a keyboard shortcut", async ({
 
   await expect(
     page.getByRole("button", { name: "Start voice recording" }),
-  ).toHaveAccessibleDescription("Keyboard shortcut: Alt plus R.");
+  ).toHaveAccessibleDescription(
+    "On touchscreens, press and hold to record, then release to send. Keyboard shortcut: Alt plus R.",
+  );
   await expect(page.locator("[aria-keyshortcuts]")).toHaveCount(0);
   await expect(
     page.getByText("Keyboard shortcut: Alt plus R.", { exact: true }),
@@ -607,6 +631,20 @@ test("sends and displays a voice note with a keyboard shortcut", async ({
     "aria-label",
     "Assistant voice reply from My assistant",
   );
+  const previousVoicePaused = await audioPlayers.evaluateAll((elements) => {
+    const audios = elements as HTMLAudioElement[];
+    let paused = false;
+    Object.defineProperty(audios[0], "paused", {
+      configurable: true,
+      get: () => false,
+    });
+    audios[0]!.pause = () => {
+      paused = true;
+    };
+    audios[1]?.dispatchEvent(new Event("play"));
+    return paused;
+  });
+  expect(previousVoicePaused).toBe(true);
   await expect(
     page.getByText("Recorded voice note", { exact: true }),
   ).toHaveCount(0);
@@ -644,6 +682,94 @@ test("sends and displays a voice note with a keyboard shortcut", async ({
       url.includes("/api/audio-output/"),
     ),
   ).toHaveLength(3);
+});
+
+test("records while held and sends on touchscreen release", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    class FakeMediaRecorder {
+      static isTypeSupported(): boolean {
+        return true;
+      }
+
+      state = "inactive";
+      mimeType = "audio/webm";
+      private listeners = new Map<string, EventListener[]>();
+
+      addEventListener(type: string, listener: EventListener): void {
+        const listeners = this.listeners.get(type) ?? [];
+        listeners.push(listener);
+        this.listeners.set(type, listeners);
+      }
+
+      start(): void {
+        this.state = "recording";
+      }
+
+      stop(): void {
+        this.state = "inactive";
+        const dataEvent = new Event("dataavailable") as Event & { data: Blob };
+        dataEvent.data = new Blob(["voice"], { type: "audio/webm" });
+        for (const listener of this.listeners.get("dataavailable") ?? []) {
+          listener(dataEvent);
+        }
+        for (const listener of this.listeners.get("stop") ?? []) {
+          listener(new Event("stop"));
+        }
+      }
+    }
+
+    Object.defineProperty(navigator, "maxTouchPoints", {
+      configurable: true,
+      value: 1,
+    });
+    Object.defineProperty(navigator, "mediaDevices", {
+      configurable: true,
+      value: {
+        getUserMedia: async () => ({
+          getTracks: () => [{ stop: () => undefined }],
+        }),
+      },
+    });
+    Object.defineProperty(window, "MediaRecorder", {
+      configurable: true,
+      value: FakeMediaRecorder,
+    });
+  });
+  await page.goto("/");
+  await page.setViewportSize({ width: 390, height: 844 });
+
+  const voiceButton = page.locator(".voice-button");
+  const composerBox = await page
+    .getByRole("textbox", { name: "Message" })
+    .boundingBox();
+  const voiceBox = await voiceButton.boundingBox();
+  expect(composerBox).not.toBeNull();
+  expect(voiceBox).not.toBeNull();
+  expect(Math.abs((composerBox?.y ?? 0) - (voiceBox?.y ?? 0))).toBeLessThan(12);
+  expect(voiceBox?.x ?? 0).toBeGreaterThan(composerBox?.x ?? 0);
+  await voiceButton.dispatchEvent("pointerdown", {
+    pointerType: "touch",
+    pointerId: 1,
+    button: 0,
+    isPrimary: true,
+  });
+  await expect(
+    page.getByRole("button", { name: "Stop voice recording" }),
+  ).toBeVisible({ timeout: 1000 });
+  await voiceButton.dispatchEvent("pointerup", {
+    pointerType: "touch",
+    pointerId: 1,
+    button: 0,
+    isPrimary: true,
+  });
+
+  await expect(page.locator("audio")).toHaveCount(2);
+  await expect(
+    page.getByRole("button", { name: "Start voice recording" }),
+  ).toBeVisible();
+  await expect(page.locator(".transcript")).toBeFocused();
 });
 
 test("navigates backend history, messages, and editor with shortcuts", async ({
