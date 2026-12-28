@@ -757,12 +757,10 @@ test("records while held and sends on touchscreen release", async ({
       if (!this.muted && this.src.includes("recording_")) {
         const starting = this.src.includes("recording_start");
         voiceEvents.push(starting ? "sound-start" : "sound-stop");
-        if (starting) {
-          queueMicrotask(() => {
-            voiceEvents.push("sound-start-ended");
-            this.dispatchEvent(new Event("ended"));
-          });
-        }
+        queueMicrotask(() => {
+          voiceEvents.push(starting ? "sound-start-ended" : "sound-stop-ended");
+          this.dispatchEvent(new Event("ended"));
+        });
       }
       return Promise.resolve();
     };
@@ -874,6 +872,9 @@ test("records while held and sends on touchscreen release", async ({
   );
   expect(voiceEvents.lastIndexOf("recorder-stop")).toBeLessThan(
     voiceEvents.lastIndexOf("sound-stop"),
+  );
+  expect(voiceEvents.lastIndexOf("sound-stop")).toBeLessThan(
+    voiceEvents.lastIndexOf("sound-stop-ended"),
   );
 
   await voiceButton.click();

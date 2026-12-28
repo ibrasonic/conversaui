@@ -3,6 +3,15 @@
 All notable changes to ConversaUI are documented here. The project follows
 [Semantic Versioning](https://semver.org/).
 
+## 1.7.5 — 2026-12-28
+
+### Fixed
+
+- Voice-note sending now waits for the recording-stop cue to finish, preventing
+  upload or response sounds from interrupting it.
+- The packaged recording-stop cue begins immediately instead of including
+  leading silence.
+
 ## 1.7.4 — 2026-12-28
 
 ### Fixed

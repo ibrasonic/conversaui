@@ -621,7 +621,7 @@
 
     try {
       const blob = await voiceRecorder.stop();
-      await sounds?.play("recording_stop");
+      await sounds?.playToEnd("recording_stop");
       status = "Recording stopped. Sending voice note.";
       const audioUrl = URL.createObjectURL(blob);
       voiceUrls.add(audioUrl);
