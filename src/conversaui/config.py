@@ -213,6 +213,9 @@ class Labels:
         "Use Up and Down Arrow to navigate. Press Enter to send the selected "
         "command. Press Escape to close."
     )
+    mobile_slash_commands_description: str = (
+        "Swipe through the available commands, then activate one to send it."
+    )
     slash_commands_hint: str = "Type slash to browse available commands."
     message: str = "Message"
     placeholder: str = "Type your message"
@@ -275,6 +278,7 @@ class Labels:
     status_disconnecting: str = "Disconnecting"
     user_name: str = "You"
     composer_help: str = "Press Enter to send. Press Shift and Enter for a new line."
+    mobile_composer_help: str = "Enter your message, then activate Send message."
 
     def to_dict(self) -> dict[str, str]:
         return {

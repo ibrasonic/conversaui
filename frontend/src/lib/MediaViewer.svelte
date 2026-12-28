@@ -22,12 +22,14 @@
     labels,
     allowDownload,
     seekSeconds,
+    touchFirst,
     onclose,
   }: {
     attachment: MessageAttachment;
     labels: Labels;
     allowDownload: boolean;
     seekSeconds: number;
+    touchFirst: boolean;
     onclose: () => void;
   } = $props();
 
@@ -344,9 +346,14 @@
             </span>
           </div>
           <p id="video-keyboard-help" class="keyboard-help">
-            Space plays or pauses. Left and Right Arrow seek {seekSeconds}
-            seconds. Up and Down Arrow change volume. M mutes or unmutes. Enter toggles
-            full screen. Escape closes the viewer.
+            {#if touchFirst}
+              Use the playback controls to play, pause, seek, change volume, or
+              view full screen. Activate Close to leave the viewer.
+            {:else}
+              Space plays or pauses. Left and Right Arrow seek {seekSeconds}
+              seconds. Up and Down Arrow change volume. M mutes or unmutes. Enter
+              toggles full screen. Escape closes the viewer.
+            {/if}
           </p>
           <span class="sr-only" aria-live="polite">{volumeAnnouncement}</span>
         </div>

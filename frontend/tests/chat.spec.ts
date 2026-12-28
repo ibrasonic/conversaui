@@ -65,6 +65,24 @@ test("does not reopen the touch keyboard when a response completes", async ({
   await page.goto("/");
 
   const composer = page.getByRole("textbox", { name: "Message" });
+  await expect(composer).toHaveAccessibleDescription(
+    /Enter your message, then activate Send message\./,
+  );
+  await expect(composer).not.toHaveAccessibleDescription(
+    /Press Enter|Shift and Enter|Alt plus E/,
+  );
+  await expect(
+    page.getByRole("button", { name: "Send message" }),
+  ).not.toHaveAccessibleDescription(/Keyboard shortcut/);
+  await composer.fill("/");
+  await expect(
+    page.getByRole("listbox", { name: "Available commands" }),
+  ).toHaveAccessibleDescription(
+    "Swipe through the available commands, then activate one to send it.",
+  );
+  await expect(
+    page.getByRole("listbox", { name: "Available commands" }),
+  ).not.toHaveAccessibleDescription(/Arrow|Enter|Escape/);
   await composer.fill("Hello from a touchscreen");
   await page.getByRole("button", { name: "Send message" }).click();
 

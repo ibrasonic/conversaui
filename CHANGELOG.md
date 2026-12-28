@@ -3,6 +3,14 @@
 All notable changes to ConversaUI are documented here. The project follows
 [Semantic Versioning](https://semver.org/).
 
+## 1.7.6 — 2026-12-28
+
+### Fixed
+
+- Touch-first devices now receive mobile guidance throughout the composer,
+  command menu, interactive messages, controls, and media viewer instead of
+  desktop-only keyboard instructions.
+
 ## 1.7.5 — 2026-12-28
 
 ### Fixed

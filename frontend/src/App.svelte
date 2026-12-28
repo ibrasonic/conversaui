@@ -111,6 +111,8 @@
       slashCommands: "Available commands",
       slashCommandsDescription:
         "Use Up and Down Arrow to navigate. Press Enter to send the selected command. Press Escape to close.",
+      mobileSlashCommandsDescription:
+        "Swipe through the available commands, then activate one to send it.",
       slashCommandsHint: "Type slash to browse available commands.",
       message: "Message",
       placeholder: "Type your message",
@@ -170,6 +172,7 @@
       userName: "You",
       composerHelp:
         "Press Enter to send. Press Shift and Enter for a new line.",
+      mobileComposerHelp: "Enter your message, then activate Send message.",
     },
     shortcuts: {
       sendMessage: "Enter",
@@ -198,6 +201,7 @@
   let errorMessage = $state("");
   let generating = $state(false);
   let muted = $state(false);
+  let touchFirst = $state(false);
   let recording = $state(false);
   let recordingLocked = $state(false);
   let recordingPaused = $state(false);
@@ -242,6 +246,7 @@
   );
 
   onMount(async () => {
+    touchFirst = usesTouchKeyboard();
     try {
       config = await getConfig();
       selectedTheme = config.theme;
@@ -1214,16 +1219,22 @@
           attachment.contentType.startsWith("video/")),
     );
     if (media?.length === 1 && config.richContent.mediaPreviews) {
-      return ` Press Enter to preview ${media[0]!.name}.`;
+      return touchFirst
+        ? ` Activate to preview ${media[0]!.name}.`
+        : ` Press Enter to preview ${media[0]!.name}.`;
     }
     if (message.kind === "voice") {
-      return " Press Enter to play or pause.";
+      return touchFirst
+        ? " Activate to play or pause."
+        : " Press Enter to play or pause.";
     }
     if (
       config.richContent.hyperlinks &&
       extractLinks(message.content, 2).length === 1
     ) {
-      return " Press Enter to open the link.";
+      return touchFirst
+        ? " Activate to open the link."
+        : " Press Enter to open the link.";
     }
     return undefined;
   }
@@ -1312,7 +1323,8 @@
           </span>
           <select
             bind:value={selectedTheme}
-            aria-describedby={describeShortcut(config.shortcuts.nextTheme)
+            aria-describedby={!touchFirst &&
+            describeShortcut(config.shortcuts.nextTheme)
               ? "theme-shortcut-help"
               : undefined}
           >
@@ -1327,7 +1339,8 @@
         <button
           class="icon-button"
           type="button"
-          aria-describedby={describeShortcut(config.shortcuts.toggleSounds)
+          aria-describedby={!touchFirst &&
+          describeShortcut(config.shortcuts.toggleSounds)
             ? "sounds-shortcut-help"
             : undefined}
           onclick={toggleMuted}
@@ -1356,7 +1369,8 @@
             id="conversation-history"
             bind:this={historySelect}
             bind:value={activeConversationId}
-            aria-describedby={describeShortcut(config.shortcuts.focusHistory)
+            aria-describedby={!touchFirst &&
+            describeShortcut(config.shortcuts.focusHistory)
               ? "history-shortcut-help"
               : undefined}
             onchange={selectConversation}
@@ -1379,7 +1393,8 @@
         tabindex="-1"
         aria-label={config.labels.conversation}
         aria-live="off"
-        aria-describedby={describeShortcut(config.shortcuts.focusMessages)
+        aria-describedby={!touchFirst &&
+        describeShortcut(config.shortcuts.focusMessages)
           ? "messages-shortcut-help"
           : undefined}
       >
@@ -1741,7 +1756,7 @@
                 ? slashCommandOptionId(activeSlashCommandIndex)
                 : undefined}
               aria-describedby={`${
-                describeShortcut(config.shortcuts.focusComposer)
+                !touchFirst && describeShortcut(config.shortcuts.focusComposer)
                   ? "composer-help composer-shortcut-help"
                   : "composer-help"
               }${
@@ -1759,7 +1774,9 @@
                   <span aria-hidden="true">{matchingSlashCommands.length}</span>
                 </div>
                 <p id="slash-command-description">
-                  {config.labels.slashCommandsDescription}
+                  {touchFirst
+                    ? config.labels.mobileSlashCommandsDescription
+                    : config.labels.slashCommandsDescription}
                 </p>
                 <div
                   id="slash-command-list"
@@ -1802,6 +1819,7 @@
               type="button"
               disabled={generating || recording}
               aria-describedby={`attachment-help${
+                !touchFirst &&
                 describeShortcut(config.shortcuts.openAttachments)
                   ? " attachment-shortcut-help"
                   : ""
@@ -1824,6 +1842,7 @@
                 ? config.labels.stopRecording
                 : config.labels.startRecording}
               aria-describedby={`recording-hold-help${
+                !touchFirst &&
                 describeShortcut(config.shortcuts.toggleRecording)
                   ? " recording-shortcut-help"
                   : ""
@@ -1854,7 +1873,8 @@
             <button
               class="primary-button stop-button"
               type="button"
-              aria-describedby={describeShortcut(config.shortcuts.stopResponse)
+              aria-describedby={!touchFirst &&
+              describeShortcut(config.shortcuts.stopResponse)
                 ? "stop-shortcut-help"
                 : undefined}
               onclick={stop}
@@ -1868,7 +1888,8 @@
               type="submit"
               disabled={generating ||
                 (!draft.trim() && !selectedAttachments.length)}
-              aria-describedby={describeShortcut(config.shortcuts.sendMessage)
+              aria-describedby={!touchFirst &&
+              describeShortcut(config.shortcuts.sendMessage)
                 ? "send-shortcut-help"
                 : undefined}
             >
@@ -1900,7 +1921,9 @@
         </p>
       {/if}
       <p id="composer-help" hidden>
-        {config.labels.composerHelp}
+        {touchFirst
+          ? config.labels.mobileComposerHelp
+          : config.labels.composerHelp}
         {#if config.slashCommands.length}
           {config.labels.slashCommandsHint}
         {/if}
@@ -1972,6 +1995,7 @@
       labels={config.labels}
       allowDownload={config.richContent.downloads}
       seekSeconds={config.richContent.videoSeekSeconds}
+      {touchFirst}
       onclose={() => {
         activeMedia = undefined;
       }}

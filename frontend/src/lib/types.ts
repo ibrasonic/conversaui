@@ -215,6 +215,7 @@ export interface Labels {
   suggestedPromptsDescription: string;
   slashCommands: string;
   slashCommandsDescription: string;
+  mobileSlashCommandsDescription: string;
   slashCommandsHint: string;
   message: string;
   placeholder: string;
@@ -271,6 +272,7 @@ export interface Labels {
   statusDisconnecting: string;
   userName: string;
   composerHelp: string;
+  mobileComposerHelp: string;
 }
 
 export interface Shortcuts {
