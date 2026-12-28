@@ -38,7 +38,7 @@ export class SoundPlayer {
     }
   }
 
-  play(name: string): void {
+  async play(name: string): Promise<void> {
     const audio = this.players.get(name);
     if (!audio || this.muted) return;
     for (const player of this.players.values()) {
@@ -47,7 +47,7 @@ export class SoundPlayer {
       player.currentTime = 0;
     }
     audio.currentTime = 0;
-    void audio.play().catch((error: unknown) => {
+    await audio.play().catch((error: unknown) => {
       console.warn(`ConversaUI could not play the ${name} sound.`, error);
     });
   }

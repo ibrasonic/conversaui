@@ -3,6 +3,17 @@
 All notable changes to ConversaUI are documented here. The project follows
 [Semantic Versioning](https://semver.org/).
 
+## 1.7.3 — 2026-12-28
+
+### Fixed
+
+- Hold gestures now capture the active pointer so sliding outside the microphone
+  still reaches the discard or lock action.
+- Gesture click suppression now expires after each interaction instead of
+  consuming a later intentional Start or Stop press.
+- Recording cues now play outside the active microphone capture session so
+  mobile browsers do not lower, reroute, or obscure them.
+
 ## 1.7.2 — 2026-12-28
 
 ### Fixed

@@ -691,6 +691,10 @@ test("records while held and sends on touchscreen release", async ({
   page,
 }) => {
   await page.addInitScript(() => {
+    const voiceEvents: string[] = [];
+    (window as typeof window & { voiceEvents: string[] }).voiceEvents =
+      voiceEvents;
+
     class FakeMediaRecorder {
       static isTypeSupported(): boolean {
         return true;
@@ -708,10 +712,12 @@ test("records while held and sends on touchscreen release", async ({
 
       start(): void {
         this.state = "recording";
+        voiceEvents.push("recorder-start");
       }
 
       stop(): void {
         this.state = "inactive";
+        voiceEvents.push("recorder-stop");
         const dataEvent = new Event("dataavailable") as Event & { data: Blob };
         dataEvent.data = new Blob(["voice"], { type: "audio/webm" });
         for (const listener of this.listeners.get("dataavailable") ?? []) {
@@ -747,6 +753,14 @@ test("records while held and sends on touchscreen release", async ({
       configurable: true,
       value: FakeMediaRecorder,
     });
+    HTMLMediaElement.prototype.play = function play(): Promise<void> {
+      if (!this.muted && this.src.includes("recording_")) {
+        voiceEvents.push(
+          this.src.includes("recording_start") ? "sound-start" : "sound-stop",
+        );
+      }
+      return Promise.resolve();
+    };
   });
   await page.goto("/");
   await page.setViewportSize({ width: 390, height: 844 });
@@ -846,6 +860,23 @@ test("records while held and sends on touchscreen release", async ({
     page.getByRole("button", { name: "Start voice recording" }),
   ).toBeVisible();
   await expect(page.locator(".transcript")).toBeFocused();
+
+  const voiceEvents = await page.evaluate(
+    () => (window as typeof window & { voiceEvents: string[] }).voiceEvents,
+  );
+  expect(voiceEvents.lastIndexOf("sound-start")).toBeLessThan(
+    voiceEvents.lastIndexOf("recorder-start"),
+  );
+  expect(voiceEvents.lastIndexOf("recorder-stop")).toBeLessThan(
+    voiceEvents.lastIndexOf("sound-stop"),
+  );
+
+  await voiceButton.click();
+  await expect(
+    page.getByRole("button", { name: "Stop voice recording" }),
+  ).toBeVisible();
+  await voiceButton.click();
+  await expect(page.locator("audio")).toHaveCount(4);
 });
 
 test("navigates backend history, messages, and editor with shortcuts", async ({

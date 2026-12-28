@@ -7,7 +7,7 @@ describe("SoundPlayer", () => {
     vi.unstubAllGlobals();
   });
 
-  it("uses the configured recording sound and volume", () => {
+  it("uses the configured recording sound and volume", async () => {
     const instances: FakeAudio[] = [];
 
     class FakeAudio {
@@ -28,7 +28,7 @@ describe("SoundPlayer", () => {
       recording_start: { url: "/start.mp3", volume: 0.35 },
     });
 
-    sounds.play("recording_start");
+    await sounds.play("recording_start");
 
     expect(instances).toHaveLength(1);
     expect(instances[0]?.src).toBe("/start.mp3");
@@ -66,8 +66,8 @@ describe("SoundPlayer", () => {
       instances.every((audio) => audio.pause.mock.calls.length === 1),
     ).toBe(true);
 
-    sounds.play("recording_start");
-    sounds.play("recording_stop");
+    await sounds.play("recording_start");
+    await sounds.play("recording_stop");
 
     expect(instances[0]?.pause).toHaveBeenCalledTimes(2);
     expect(instances[0]?.currentTime).toBe(0);

@@ -218,6 +218,7 @@
   let recordingTimer: ReturnType<typeof setInterval> | undefined;
   let announcementTimer: ReturnType<typeof setTimeout> | undefined;
   let voiceHoldTimer: ReturnType<typeof setTimeout> | undefined;
+  let voiceClickResetTimer: ReturnType<typeof setTimeout> | undefined;
   let voiceHoldStart: Promise<void> | undefined;
   let voiceHoldPointerId: number | undefined;
   let voiceHoldActivated = false;
@@ -259,6 +260,7 @@
     clearRecordingTimer();
     if (announcementTimer) clearTimeout(announcementTimer);
     if (voiceHoldTimer) clearTimeout(voiceHoldTimer);
+    if (voiceClickResetTimer) clearTimeout(voiceClickResetTimer);
     voiceRecorder.cancel();
     controller?.abort();
     window.removeEventListener("keydown", globalShortcut, true);
@@ -588,14 +590,15 @@
     if (!config.voice.enabled || recording || generating) return;
 
     errorMessage = "";
-    status = "Requesting microphone permission.";
+    status = "Starting voice recording.";
     try {
+      await sounds?.play("recording_start");
+      status = "Requesting microphone permission.";
       await voiceRecorder.start(config.voice.mimeTypes ?? []);
       recording = true;
       recordingLocked = false;
       recordingPaused = false;
       recordingSeconds = 0;
-      sounds?.play("recording_start");
       status = "Recording started.";
       startRecordingTimer();
     } catch (error) {
@@ -614,11 +617,12 @@
     recordingLocked = false;
     recordingPaused = false;
     clearRecordingTimer();
-    sounds?.play("recording_stop");
-    status = "Recording stopped. Sending voice note.";
+    status = "Stopping voice recording.";
 
     try {
       const blob = await voiceRecorder.stop();
+      await sounds?.play("recording_stop");
+      status = "Recording stopped. Sending voice note.";
       const audioUrl = URL.createObjectURL(blob);
       voiceUrls.add(audioUrl);
       const history = historyMessages();
@@ -721,7 +725,16 @@
     ) {
       return;
     }
+    const target = event.currentTarget;
+    if (!(target instanceof HTMLElement)) return;
     event.preventDefault();
+    try {
+      target.setPointerCapture(event.pointerId);
+    } catch (error) {
+      if (!(error instanceof DOMException) || error.name !== "NotFoundError") {
+        throw error;
+      }
+    }
     sounds?.unlock();
     voiceHoldPointerId = event.pointerId;
     voiceHoldActivated = false;
@@ -753,10 +766,12 @@
       Math.abs(horizontalDistance) > Math.abs(verticalDistance)
     ) {
       event.preventDefault();
+      releaseVoicePointer(event);
       voiceHoldPointerId = undefined;
       voiceHoldPending = false;
       await voiceHoldStart;
       cancelRecording();
+      scheduleVoiceClickReset();
       return;
     }
     if (
@@ -765,6 +780,7 @@
     ) {
       event.preventDefault();
       voiceHoldLocked = true;
+      releaseVoicePointer(event);
       voiceHoldPointerId = undefined;
       await voiceHoldStart;
       if (recording) {
@@ -778,17 +794,20 @@
   async function voicePointerUp(event: PointerEvent): Promise<void> {
     if (event.pointerId !== voiceHoldPointerId) return;
     event.preventDefault();
+    releaseVoicePointer(event);
     if (voiceHoldTimer) clearTimeout(voiceHoldTimer);
     voiceHoldPending = false;
     voiceHoldPointerId = undefined;
     if (!voiceHoldActivated) return;
     await voiceHoldStart;
+    scheduleVoiceClickReset();
     if (recording) await stopRecording();
   }
 
   async function voicePointerCancel(event: PointerEvent): Promise<void> {
     if (event.pointerId !== voiceHoldPointerId) return;
     event.preventDefault();
+    releaseVoicePointer(event);
     if (voiceHoldTimer) clearTimeout(voiceHoldTimer);
     voiceHoldPending = false;
     voiceHoldPointerId = undefined;
@@ -796,6 +815,23 @@
     await voiceHoldStart;
     if (!voiceHoldLocked) cancelRecording();
     suppressVoiceClick = false;
+  }
+
+  function releaseVoicePointer(event: PointerEvent): void {
+    const target = event.currentTarget;
+    if (
+      target instanceof HTMLElement &&
+      target.hasPointerCapture(event.pointerId)
+    ) {
+      target.releasePointerCapture(event.pointerId);
+    }
+  }
+
+  function scheduleVoiceClickReset(): void {
+    if (voiceClickResetTimer) clearTimeout(voiceClickResetTimer);
+    voiceClickResetTimer = setTimeout(() => {
+      suppressVoiceClick = false;
+    }, 0);
   }
 
   function voiceButtonClick(): void {
