@@ -199,6 +199,35 @@ test("discovers, filters, and sends slash commands from the composer", async ({
   expect(chatRequests).toBe(2);
 });
 
+test("sends a slash command activated with a mobile screen reader", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "maxTouchPoints", {
+      configurable: true,
+      value: 1,
+    });
+  });
+  await page.goto("/");
+
+  const composer = page.getByRole("textbox", { name: "Message" });
+  await composer.fill("/");
+  const option = page
+    .getByRole("listbox", { name: "Available commands" })
+    .getByRole("option", { name: /\/help/ });
+
+  await option.focus();
+  await option.evaluate((element) => (element as HTMLButtonElement).click());
+
+  await expect(page.getByText("/help", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText(
+      "Use the available commands to register or request a demonstration file.",
+      { exact: true },
+    ),
+  ).toBeVisible();
+});
+
 test("does not steal focus from the message list when a response completes", async ({
   page,
 }) => {

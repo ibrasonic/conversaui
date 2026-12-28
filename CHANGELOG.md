@@ -3,6 +3,13 @@
 All notable changes to ConversaUI are documented here. The project follows
 [Semantic Versioning](https://semver.org/).
 
+## 1.7.7 — 2026-12-28
+
+### Fixed
+
+- Mobile screen-reader users can now focus and activate slash-command options
+  without the command menu closing before the command is sent.
+
 ## 1.7.6 — 2026-12-28
 
 ### Fixed

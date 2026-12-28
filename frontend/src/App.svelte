@@ -1029,6 +1029,20 @@
     return `slash-command-option-${index}`;
   }
 
+  function isSlashCommandTarget(target: EventTarget | null): boolean {
+    if (!(target instanceof Node)) return false;
+    return (
+      target === composer ||
+      Boolean(document.getElementById("slash-command-list")?.contains(target))
+    );
+  }
+
+  function dismissSlashMenuOutside(event: FocusEvent | PointerEvent): void {
+    if (slashMenuOpen && !isSlashCommandTarget(event.target)) {
+      slashMenuDismissed = true;
+    }
+  }
+
   function globalShortcut(event: KeyboardEvent): void {
     if (event.defaultPrevented || event.isComposing || event.repeat) return;
 
@@ -1270,6 +1284,11 @@
     content={config.description || `${config.title} conversational assistant`}
   />
 </svelte:head>
+
+<svelte:window
+  onfocusin={dismissSlashMenuOutside}
+  onpointerdown={dismissSlashMenuOutside}
+/>
 
 <div
   class="app-shell"
@@ -1740,9 +1759,6 @@
               onfocus={() => {
                 slashMenuDismissed = false;
               }}
-              onblur={() => {
-                slashMenuDismissed = true;
-              }}
               rows="1"
               placeholder={config.labels.placeholder}
               aria-autocomplete={config.slashCommands.length
@@ -1791,6 +1807,9 @@
                       role="option"
                       tabindex="-1"
                       aria-selected={index === activeSlashCommandIndex}
+                      onfocus={() => {
+                        activeSlashCommandIndex = index;
+                      }}
                       onmouseenter={() => {
                         activeSlashCommandIndex = index;
                       }}
