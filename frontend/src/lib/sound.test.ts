@@ -13,8 +13,10 @@ describe("SoundPlayer", () => {
     class FakeAudio {
       preload = "";
       volume = 1;
+      muted = false;
       currentTime = 0;
       play = vi.fn().mockResolvedValue(undefined);
+      pause = vi.fn();
 
       constructor(readonly src: string) {
         instances.push(this);
@@ -32,5 +34,43 @@ describe("SoundPlayer", () => {
     expect(instances[0]?.src).toBe("/start.mp3");
     expect(instances[0]?.volume).toBe(0.35);
     expect(instances[0]?.play).toHaveBeenCalledOnce();
+  });
+
+  it("unlocks sounds during a gesture and prevents effects from overlapping", async () => {
+    const instances: FakeAudio[] = [];
+
+    class FakeAudio {
+      preload = "";
+      volume = 1;
+      muted = false;
+      currentTime = 0;
+      play = vi.fn().mockResolvedValue(undefined);
+      pause = vi.fn();
+
+      constructor(readonly src: string) {
+        instances.push(this);
+      }
+    }
+
+    vi.stubGlobal("Audio", FakeAudio);
+    const sounds = new SoundPlayer({
+      recording_start: { url: "/start.mp3", volume: 0.35 },
+      recording_stop: { url: "/stop.mp3", volume: 0.8 },
+    });
+
+    sounds.unlock();
+    await Promise.resolve();
+
+    expect(instances.every((audio) => !audio.muted)).toBe(true);
+    expect(
+      instances.every((audio) => audio.pause.mock.calls.length === 1),
+    ).toBe(true);
+
+    sounds.play("recording_start");
+    sounds.play("recording_stop");
+
+    expect(instances[0]?.pause).toHaveBeenCalledTimes(2);
+    expect(instances[0]?.currentTime).toBe(0);
+    expect(instances[1]?.play).toHaveBeenCalledTimes(2);
   });
 });

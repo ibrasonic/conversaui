@@ -48,6 +48,20 @@ export class VoiceRecorder {
     return recording;
   }
 
+  pause(): void {
+    if (!this.recorder || this.recorder.state !== "recording") {
+      throw new Error("No voice recording is active.");
+    }
+    this.recorder.pause();
+  }
+
+  resume(): void {
+    if (!this.recorder || this.recorder.state !== "paused") {
+      throw new Error("The voice recording is not paused.");
+    }
+    this.recorder.resume();
+  }
+
   cancel(): void {
     if (this.recorder && this.recorder.state !== "inactive") {
       this.recorder.stop();

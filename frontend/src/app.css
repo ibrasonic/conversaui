@@ -713,6 +713,33 @@ select {
   align-items: end;
 }
 
+.locked-recording-controls {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  gap: 8px;
+  align-items: center;
+  padding: 6px;
+  background: var(--surface-subtle);
+  border: 2px solid var(--danger);
+  border-radius: 12px;
+}
+
+.locked-recording-status {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+  margin: 0;
+  color: var(--danger);
+  font-variant-numeric: tabular-nums;
+  font-weight: 750;
+}
+
+.discard-recording-button {
+  color: var(--danger);
+}
+
 .composer-input {
   position: relative;
   min-width: 0;
@@ -1267,6 +1294,27 @@ button:disabled {
   .composer-row {
     grid-template-columns: minmax(0, 1fr) repeat(3, auto);
     gap: 6px;
+  }
+
+  .locked-recording-controls {
+    grid-template-columns: minmax(0, 1fr) repeat(3, 44px);
+  }
+
+  .locked-recording-controls :is(.icon-button, .primary-button) {
+    width: 44px;
+    min-width: 44px;
+    padding: 9px;
+  }
+
+  .locked-recording-controls button span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
   }
 
   .suggested-prompts ul {

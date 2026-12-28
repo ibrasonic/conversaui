@@ -3,6 +3,22 @@
 All notable changes to ConversaUI are documented here. The project follows
 [Semantic Versioning](https://semver.org/).
 
+## 1.7.2 — 2026-12-28
+
+### Fixed
+
+- Voice recording is exposed as a regular button instead of a toggle/checkable
+  control, matching its press-and-hold interaction.
+- Touch gestures now unlock configured sounds before the hold timer runs, and
+  consecutive interface sounds no longer overlap.
+- The packaged recording-start cue begins immediately instead of including
+  leading silence.
+
+### Added
+
+- Touch users can slide left while holding to discard a recording or slide up
+  to lock it and access Pause, Resume, Discard, and Send controls.
+
 ## 1.7.1 — 2026-12-28
 
 ### Added

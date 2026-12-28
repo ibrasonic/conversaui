@@ -222,6 +222,10 @@ export interface Labels {
   stopResponse: string;
   startRecording: string;
   stopRecording: string;
+  pauseRecording: string;
+  resumeRecording: string;
+  discardRecording: string;
+  sendVoiceNote: string;
   recording: string;
   sendingVoiceNote: string;
   voiceNote: string;

@@ -613,8 +613,11 @@ test("sends and displays a voice note with a keyboard shortcut", async ({
   await expect(
     page.getByRole("button", { name: "Start voice recording" }),
   ).toHaveAccessibleDescription(
-    "On touchscreens, press and hold to record, then release to send. Keyboard shortcut: Alt plus R.",
+    "On touchscreens, press and hold to record. Release to send, slide left to discard, or slide up to lock recording controls. Keyboard shortcut: Alt plus R.",
   );
+  await expect(
+    page.getByRole("button", { name: "Start voice recording" }),
+  ).not.toHaveAttribute("aria-pressed");
   await expect(page.locator("[aria-keyshortcuts]")).toHaveCount(0);
   await expect(
     page.getByText("Keyboard shortcut: Alt plus R.", { exact: true }),
@@ -718,6 +721,14 @@ test("records while held and sends on touchscreen release", async ({
           listener(new Event("stop"));
         }
       }
+
+      pause(): void {
+        this.state = "paused";
+      }
+
+      resume(): void {
+        this.state = "recording";
+      }
     }
 
     Object.defineProperty(navigator, "maxTouchPoints", {
@@ -741,6 +752,7 @@ test("records while held and sends on touchscreen release", async ({
   await page.setViewportSize({ width: 390, height: 844 });
 
   const voiceButton = page.locator(".voice-button");
+  await expect(voiceButton).not.toHaveAttribute("aria-pressed");
   const composerBox = await page
     .getByRole("textbox", { name: "Message" })
     .boundingBox();
@@ -754,15 +766,79 @@ test("records while held and sends on touchscreen release", async ({
     pointerId: 1,
     button: 0,
     isPrimary: true,
+    clientX: 100,
+    clientY: 100,
+  });
+  await expect(
+    page.getByRole("button", { name: "Stop voice recording" }),
+  ).toBeVisible({ timeout: 1000 });
+  await voiceButton.dispatchEvent("pointermove", {
+    pointerType: "touch",
+    pointerId: 1,
+    button: 0,
+    isPrimary: true,
+    clientX: 100,
+    clientY: 20,
+  });
+
+  const recordingControls = page.getByRole("group", {
+    name: "Voice recording controls",
+  });
+  await expect(recordingControls).toBeVisible();
+  await page.getByRole("button", { name: "Pause recording" }).click();
+  await expect(
+    page.getByRole("button", { name: "Resume recording" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Resume recording" }).click();
+  await expect(
+    page.getByRole("button", { name: "Pause recording" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Discard recording" }).click();
+  await expect(recordingControls).toHaveCount(0);
+  await expect(page.locator("audio")).toHaveCount(0);
+
+  await voiceButton.dispatchEvent("pointerdown", {
+    pointerType: "touch",
+    pointerId: 2,
+    button: 0,
+    isPrimary: true,
+    clientX: 100,
+    clientY: 100,
+  });
+  await expect(
+    page.getByRole("button", { name: "Stop voice recording" }),
+  ).toBeVisible({ timeout: 1000 });
+  await voiceButton.dispatchEvent("pointermove", {
+    pointerType: "touch",
+    pointerId: 2,
+    button: 0,
+    isPrimary: true,
+    clientX: 20,
+    clientY: 100,
+  });
+  await expect(
+    page.getByRole("button", { name: "Start voice recording" }),
+  ).toBeVisible();
+  await expect(page.locator("audio")).toHaveCount(0);
+
+  await voiceButton.dispatchEvent("pointerdown", {
+    pointerType: "touch",
+    pointerId: 3,
+    button: 0,
+    isPrimary: true,
+    clientX: 100,
+    clientY: 100,
   });
   await expect(
     page.getByRole("button", { name: "Stop voice recording" }),
   ).toBeVisible({ timeout: 1000 });
   await voiceButton.dispatchEvent("pointerup", {
     pointerType: "touch",
-    pointerId: 1,
+    pointerId: 3,
     button: 0,
     isPrimary: true,
+    clientX: 100,
+    clientY: 100,
   });
 
   await expect(page.locator("audio")).toHaveCount(2);

@@ -17,9 +17,12 @@
     Mic,
     Palette,
     Paperclip,
+    Pause,
+    Play,
     Plug,
     Send,
     Square,
+    Trash2,
     TriangleAlert,
     UserRound,
     Volume2,
@@ -115,6 +118,10 @@
       stopResponse: "Stop response",
       startRecording: "Start voice recording",
       stopRecording: "Stop voice recording",
+      pauseRecording: "Pause recording",
+      resumeRecording: "Resume recording",
+      discardRecording: "Discard recording",
+      sendVoiceNote: "Send voice note",
       recording: "Recording",
       sendingVoiceNote: "Sending voice note",
       voiceNote: "Voice note",
@@ -192,6 +199,8 @@
   let generating = $state(false);
   let muted = $state(false);
   let recording = $state(false);
+  let recordingLocked = $state(false);
+  let recordingPaused = $state(false);
   let recordingSeconds = $state(0);
   let selectedAttachments = $state<File[]>([]);
   let copiedMessageId = $state<string>();
@@ -212,6 +221,9 @@
   let voiceHoldStart: Promise<void> | undefined;
   let voiceHoldPointerId: number | undefined;
   let voiceHoldActivated = false;
+  let voiceHoldLocked = false;
+  let voiceHoldStartX = 0;
+  let voiceHoldStartY = 0;
   let voiceHoldPending = $state(false);
   let suppressVoiceClick = false;
   const voiceRecorder = new VoiceRecorder();
@@ -580,15 +592,12 @@
     try {
       await voiceRecorder.start(config.voice.mimeTypes ?? []);
       recording = true;
+      recordingLocked = false;
+      recordingPaused = false;
       recordingSeconds = 0;
       sounds?.play("recording_start");
       status = "Recording started.";
-      recordingTimer = setInterval(() => {
-        recordingSeconds += 1;
-        if (recordingSeconds >= (config.voice.maxSeconds ?? 120)) {
-          void stopRecording();
-        }
-      }, 1000);
+      startRecordingTimer();
     } catch (error) {
       errorMessage = readableError(error);
       status = `Unable to start recording: ${errorMessage}`;
@@ -602,6 +611,8 @@
     const shouldScroll = isNearBottom();
     const durationSeconds = recordingSeconds;
     recording = false;
+    recordingLocked = false;
+    recordingPaused = false;
     clearRecordingTimer();
     sounds?.play("recording_stop");
     status = "Recording stopped. Sending voice note.";
@@ -661,9 +672,37 @@
   function cancelRecording(): void {
     if (!recording) return;
     recording = false;
+    recordingLocked = false;
+    recordingPaused = false;
     clearRecordingTimer();
     voiceRecorder.cancel();
-    status = "Recording canceled.";
+    status = "Recording discarded.";
+  }
+
+  function pauseRecording(): void {
+    if (!recording || recordingPaused) return;
+    voiceRecorder.pause();
+    recordingPaused = true;
+    clearRecordingTimer();
+    status = "Recording paused.";
+  }
+
+  function resumeRecording(): void {
+    if (!recording || !recordingPaused) return;
+    voiceRecorder.resume();
+    recordingPaused = false;
+    startRecordingTimer();
+    status = "Recording resumed.";
+  }
+
+  function startRecordingTimer(): void {
+    clearRecordingTimer();
+    recordingTimer = setInterval(() => {
+      recordingSeconds += 1;
+      if (recordingSeconds >= (config.voice.maxSeconds ?? 120)) {
+        void stopRecording();
+      }
+    }, 1000);
   }
 
   function usesTouchKeyboard(): boolean {
@@ -683,8 +722,12 @@
       return;
     }
     event.preventDefault();
+    sounds?.unlock();
     voiceHoldPointerId = event.pointerId;
     voiceHoldActivated = false;
+    voiceHoldLocked = false;
+    voiceHoldStartX = event.clientX;
+    voiceHoldStartY = event.clientY;
     voiceHoldPending = true;
     voiceHoldTimer = setTimeout(() => {
       if (voiceHoldPointerId !== event.pointerId) return;
@@ -693,6 +736,43 @@
       suppressVoiceClick = true;
       voiceHoldStart = startRecording();
     }, 350);
+  }
+
+  async function voicePointerMove(event: PointerEvent): Promise<void> {
+    if (
+      event.pointerId !== voiceHoldPointerId ||
+      !voiceHoldActivated ||
+      voiceHoldLocked
+    ) {
+      return;
+    }
+    const horizontalDistance = event.clientX - voiceHoldStartX;
+    const verticalDistance = event.clientY - voiceHoldStartY;
+    if (
+      horizontalDistance <= -64 &&
+      Math.abs(horizontalDistance) > Math.abs(verticalDistance)
+    ) {
+      event.preventDefault();
+      voiceHoldPointerId = undefined;
+      voiceHoldPending = false;
+      await voiceHoldStart;
+      cancelRecording();
+      return;
+    }
+    if (
+      verticalDistance <= -64 &&
+      Math.abs(verticalDistance) > Math.abs(horizontalDistance)
+    ) {
+      event.preventDefault();
+      voiceHoldLocked = true;
+      voiceHoldPointerId = undefined;
+      await voiceHoldStart;
+      if (recording) {
+        recordingLocked = true;
+        status =
+          "Recording locked. Use the controls to pause, discard, or send.";
+      }
+    }
   }
 
   async function voicePointerUp(event: PointerEvent): Promise<void> {
@@ -714,7 +794,7 @@
     voiceHoldPointerId = undefined;
     if (!voiceHoldActivated) return;
     await voiceHoldStart;
-    cancelRecording();
+    if (!voiceHoldLocked) cancelRecording();
     suppressVoiceClick = false;
   }
 
@@ -1551,162 +1631,215 @@
         {/if}
       {/if}
       <div class="composer-row">
-        <div class="composer-input">
-          <textarea
-            id="message"
-            bind:this={composer}
-            value={draft}
-            oninput={updateDraft}
-            onkeydown={keydown}
-            onfocus={() => {
-              slashMenuDismissed = false;
-            }}
-            onblur={() => {
-              slashMenuDismissed = true;
-            }}
-            rows="1"
-            placeholder={config.labels.placeholder}
-            aria-autocomplete={config.slashCommands.length ? "list" : undefined}
-            aria-haspopup={config.slashCommands.length ? "listbox" : undefined}
-            aria-controls={slashMenuOpen ? "slash-command-list" : undefined}
-            aria-activedescendant={slashMenuOpen
-              ? slashCommandOptionId(activeSlashCommandIndex)
-              : undefined}
-            aria-describedby={`${
-              describeShortcut(config.shortcuts.focusComposer)
-                ? "composer-help composer-shortcut-help"
-                : "composer-help"
-            }${
-              config.messageInput.maxLength !== null
-                ? " message-character-limit"
-                : ""
-            }`}></textarea>
-
-          {#if slashMenuOpen}
-            <section class="slash-command-menu">
-              <div class="slash-command-heading">
-                <strong id="slash-command-title">
-                  {config.labels.slashCommands}
-                </strong>
-                <span aria-hidden="true">{matchingSlashCommands.length}</span>
-              </div>
-              <p id="slash-command-description">
-                {config.labels.slashCommandsDescription}
-              </p>
-              <div
-                id="slash-command-list"
-                role="listbox"
-                aria-labelledby="slash-command-title"
-                aria-describedby="slash-command-description"
-              >
-                {#each matchingSlashCommands as command, index (command.command)}
-                  <button
-                    id={slashCommandOptionId(index)}
-                    type="button"
-                    role="option"
-                    tabindex="-1"
-                    aria-selected={index === activeSlashCommandIndex}
-                    onmouseenter={() => {
-                      activeSlashCommandIndex = index;
-                    }}
-                    onmousedown={(event) => {
-                      event.preventDefault();
-                    }}
-                    onclick={() => void submitSlashCommand(command.command)}
-                  >
-                    <code>{command.command}</code>
-                    <span>{command.description}</span>
-                  </button>
-                {/each}
-              </div>
-              <span class="sr-only" role="status">
-                {matchingSlashCommands.length}
-                {matchingSlashCommands.length === 1 ? "command" : "commands"}
-                available.
+        {#if recordingLocked}
+          <div
+            class="locked-recording-controls"
+            role="group"
+            aria-label="Voice recording controls"
+          >
+            <p class="locked-recording-status" aria-live="polite">
+              <AudioLines aria-hidden="true" size={20} />
+              <span>
+                {recordingPaused ? "Recording paused" : config.labels.recording}
+                · {recordingSeconds}s
               </span>
-            </section>
-          {/if}
-        </div>
-
-        {#if config.attachments.enabled}
-          <button
-            class="attachment-button"
-            type="button"
-            disabled={generating || recording}
-            aria-describedby={`attachment-help${
-              describeShortcut(config.shortcuts.openAttachments)
-                ? " attachment-shortcut-help"
-                : ""
-            }`}
-            onclick={() => attachmentPicker?.click()}
-          >
-            <Paperclip aria-hidden="true" size={19} strokeWidth={2.3} />
-            <span>{config.labels.attachFiles}</span>
-          </button>
-        {/if}
-
-        {#if config.voice.enabled}
-          <button
-            class:recording-button={recording}
-            class:hold-pending={voiceHoldPending}
-            class="voice-button"
-            type="button"
-            disabled={generating}
-            aria-label={recording
-              ? config.labels.stopRecording
-              : config.labels.startRecording}
-            aria-pressed={recording}
-            aria-describedby={`recording-hold-help${
-              describeShortcut(config.shortcuts.toggleRecording)
-                ? " recording-shortcut-help"
-                : ""
-            }`}
-            onpointerdown={voicePointerDown}
-            onpointerup={(event) => void voicePointerUp(event)}
-            onpointercancel={(event) => void voicePointerCancel(event)}
-            oncontextmenu={(event) => {
-              if (usesTouchKeyboard()) event.preventDefault();
-            }}
-            onclick={voiceButtonClick}
-          >
-            {#if recording}
-              <CircleStop aria-hidden="true" size={19} />
-              <span>{config.labels.stopRecording}</span>
-              <span class="recording-time" aria-hidden="true">
-                {recordingSeconds}s
-              </span>
-            {:else}
-              <Mic aria-hidden="true" size={19} />
-              <span>{config.labels.startRecording}</span>
-            {/if}
-          </button>
-        {/if}
-
-        {#if generating}
-          <button
-            class="primary-button stop-button"
-            type="button"
-            aria-describedby={describeShortcut(config.shortcuts.stopResponse)
-              ? "stop-shortcut-help"
-              : undefined}
-            onclick={stop}
-          >
-            <Square aria-hidden="true" size={18} />
-            <span>{config.labels.stopResponse}</span>
-          </button>
+            </p>
+            <button
+              class="icon-button discard-recording-button"
+              type="button"
+              aria-label={config.labels.discardRecording}
+              onclick={cancelRecording}
+            >
+              <Trash2 aria-hidden="true" size={19} />
+              <span>{config.labels.discardRecording}</span>
+            </button>
+            <button
+              class="icon-button"
+              type="button"
+              aria-label={recordingPaused
+                ? config.labels.resumeRecording
+                : config.labels.pauseRecording}
+              onclick={recordingPaused ? resumeRecording : pauseRecording}
+            >
+              {#if recordingPaused}
+                <Play aria-hidden="true" size={19} />
+                <span>{config.labels.resumeRecording}</span>
+              {:else}
+                <Pause aria-hidden="true" size={19} />
+                <span>{config.labels.pauseRecording}</span>
+              {/if}
+            </button>
+            <button
+              class="primary-button"
+              type="button"
+              onclick={() => void stopRecording()}
+            >
+              <Send aria-hidden="true" size={18} />
+              <span>{config.labels.sendVoiceNote}</span>
+            </button>
+          </div>
         {:else}
-          <button
-            class="primary-button"
-            type="submit"
-            disabled={generating ||
-              (!draft.trim() && !selectedAttachments.length)}
-            aria-describedby={describeShortcut(config.shortcuts.sendMessage)
-              ? "send-shortcut-help"
-              : undefined}
-          >
-            <Send aria-hidden="true" size={18} />
-            <span>{config.labels.send}</span>
-          </button>
+          <div class="composer-input">
+            <textarea
+              id="message"
+              bind:this={composer}
+              value={draft}
+              oninput={updateDraft}
+              onkeydown={keydown}
+              onfocus={() => {
+                slashMenuDismissed = false;
+              }}
+              onblur={() => {
+                slashMenuDismissed = true;
+              }}
+              rows="1"
+              placeholder={config.labels.placeholder}
+              aria-autocomplete={config.slashCommands.length
+                ? "list"
+                : undefined}
+              aria-haspopup={config.slashCommands.length
+                ? "listbox"
+                : undefined}
+              aria-controls={slashMenuOpen ? "slash-command-list" : undefined}
+              aria-activedescendant={slashMenuOpen
+                ? slashCommandOptionId(activeSlashCommandIndex)
+                : undefined}
+              aria-describedby={`${
+                describeShortcut(config.shortcuts.focusComposer)
+                  ? "composer-help composer-shortcut-help"
+                  : "composer-help"
+              }${
+                config.messageInput.maxLength !== null
+                  ? " message-character-limit"
+                  : ""
+              }`}></textarea>
+
+            {#if slashMenuOpen}
+              <section class="slash-command-menu">
+                <div class="slash-command-heading">
+                  <strong id="slash-command-title">
+                    {config.labels.slashCommands}
+                  </strong>
+                  <span aria-hidden="true">{matchingSlashCommands.length}</span>
+                </div>
+                <p id="slash-command-description">
+                  {config.labels.slashCommandsDescription}
+                </p>
+                <div
+                  id="slash-command-list"
+                  role="listbox"
+                  aria-labelledby="slash-command-title"
+                  aria-describedby="slash-command-description"
+                >
+                  {#each matchingSlashCommands as command, index (command.command)}
+                    <button
+                      id={slashCommandOptionId(index)}
+                      type="button"
+                      role="option"
+                      tabindex="-1"
+                      aria-selected={index === activeSlashCommandIndex}
+                      onmouseenter={() => {
+                        activeSlashCommandIndex = index;
+                      }}
+                      onmousedown={(event) => {
+                        event.preventDefault();
+                      }}
+                      onclick={() => void submitSlashCommand(command.command)}
+                    >
+                      <code>{command.command}</code>
+                      <span>{command.description}</span>
+                    </button>
+                  {/each}
+                </div>
+                <span class="sr-only" role="status">
+                  {matchingSlashCommands.length}
+                  {matchingSlashCommands.length === 1 ? "command" : "commands"}
+                  available.
+                </span>
+              </section>
+            {/if}
+          </div>
+
+          {#if config.attachments.enabled}
+            <button
+              class="attachment-button"
+              type="button"
+              disabled={generating || recording}
+              aria-describedby={`attachment-help${
+                describeShortcut(config.shortcuts.openAttachments)
+                  ? " attachment-shortcut-help"
+                  : ""
+              }`}
+              onclick={() => attachmentPicker?.click()}
+            >
+              <Paperclip aria-hidden="true" size={19} strokeWidth={2.3} />
+              <span>{config.labels.attachFiles}</span>
+            </button>
+          {/if}
+
+          {#if config.voice.enabled}
+            <button
+              class:recording-button={recording}
+              class:hold-pending={voiceHoldPending}
+              class="voice-button"
+              type="button"
+              disabled={generating}
+              aria-label={recording
+                ? config.labels.stopRecording
+                : config.labels.startRecording}
+              aria-describedby={`recording-hold-help${
+                describeShortcut(config.shortcuts.toggleRecording)
+                  ? " recording-shortcut-help"
+                  : ""
+              }`}
+              onpointerdown={voicePointerDown}
+              onpointermove={(event) => void voicePointerMove(event)}
+              onpointerup={(event) => void voicePointerUp(event)}
+              onpointercancel={(event) => void voicePointerCancel(event)}
+              oncontextmenu={(event) => {
+                if (usesTouchKeyboard()) event.preventDefault();
+              }}
+              onclick={voiceButtonClick}
+            >
+              {#if recording}
+                <CircleStop aria-hidden="true" size={19} />
+                <span>{config.labels.stopRecording}</span>
+                <span class="recording-time" aria-hidden="true">
+                  {recordingSeconds}s
+                </span>
+              {:else}
+                <Mic aria-hidden="true" size={19} />
+                <span>{config.labels.startRecording}</span>
+              {/if}
+            </button>
+          {/if}
+
+          {#if generating}
+            <button
+              class="primary-button stop-button"
+              type="button"
+              aria-describedby={describeShortcut(config.shortcuts.stopResponse)
+                ? "stop-shortcut-help"
+                : undefined}
+              onclick={stop}
+            >
+              <Square aria-hidden="true" size={18} />
+              <span>{config.labels.stopResponse}</span>
+            </button>
+          {:else}
+            <button
+              class="primary-button"
+              type="submit"
+              disabled={generating ||
+                (!draft.trim() && !selectedAttachments.length)}
+              aria-describedby={describeShortcut(config.shortcuts.sendMessage)
+                ? "send-shortcut-help"
+                : undefined}
+            >
+              <Send aria-hidden="true" size={18} />
+              <span>{config.labels.send}</span>
+            </button>
+          {/if}
         {/if}
       </div>
       {#if config.attachments.enabled}
@@ -1770,7 +1903,8 @@
       {/if}
       {#if config.voice.enabled}
         <span id="recording-hold-help">
-          On touchscreens, press and hold to record, then release to send.
+          On touchscreens, press and hold to record. Release to send, slide left
+          to discard, or slide up to lock recording controls.
         </span>
       {/if}
       {#if describeShortcut(config.shortcuts.stopResponse)}

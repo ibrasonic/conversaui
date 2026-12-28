@@ -427,6 +427,11 @@ Use `VoiceInput(endpoint="https://api.example.com/voice-note")` when the backend
 hosted separately. The endpoint receives multipart fields named `audio` and `history`
 and returns the same Server-Sent Event stream as a text message.
 
+On touchscreens, holding the microphone records and releasing sends. Sliding left
+while holding discards the recording. Sliding up locks recording and reveals
+Pause, Resume, Discard, and Send controls. A short tap and the configured keyboard
+shortcut retain the start/stop interaction for keyboard and desktop users.
+
 Assistant audio uses native playback controls and starts automatically by default.
 Set `autoplay_responses=False` when users should press Play themselves.
 
